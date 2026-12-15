@@ -20,8 +20,9 @@ pub(crate) struct TilingPattern {
     stream: Stream,
     transform: Transform,
     base_opacity: NormalizedF32,
-    width: f32,
-    height: f32,
+    bbox: [f32; 4],
+    x_step: f32,
+    y_step: f32,
 }
 
 impl Eq for TilingPattern {}
@@ -31,8 +32,11 @@ impl Hash for TilingPattern {
         self.stream.hash(state);
         self.transform.hash(state);
         self.base_opacity.hash(state);
-        self.width.to_bits().hash(state);
-        self.height.to_bits().hash(state);
+        for el in &self.bbox {
+            el.to_bits().hash(state);
+        }
+        self.x_step.to_bits().hash(state);
+        self.y_step.to_bits().hash(state);
     }
 }
 
@@ -43,6 +47,30 @@ impl TilingPattern {
         base_opacity: NormalizedF32,
         width: f32,
         height: f32,
+        serializer_context: &mut SerializeContext,
+        chunk_container: &mut ChunkContainer,
+    ) -> Self {
+        Self::new_placed(
+            stream,
+            transform,
+            base_opacity,
+            [0.0, 0.0, width, height],
+            width,
+            height,
+            serializer_context,
+            chunk_container,
+        )
+    }
+
+    /// A pattern whose cell is `bbox`, repeated every `x_step` and `y_step`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_placed(
+        stream: Stream,
+        transform: Transform,
+        base_opacity: NormalizedF32,
+        bbox: [f32; 4],
+        x_step: f32,
+        y_step: f32,
         serializer_context: &mut SerializeContext,
         chunk_container: &mut ChunkContainer,
     ) -> Self {
@@ -66,8 +94,9 @@ impl TilingPattern {
             stream: pattern_stream,
             transform,
             base_opacity,
-            width,
-            height,
+            bbox,
+            x_step,
+            y_step,
         }
     }
 }
@@ -99,15 +128,16 @@ impl Cacheable for TilingPattern {
             &mut chunk_container.non_stream.resource_dictionaries,
         );
 
-        let final_bbox = pdf_writer::Rect::new(0.0, 0.0, self.width, self.height);
+        let [x1, y1, x2, y2] = self.bbox;
+        let final_bbox = pdf_writer::Rect::new(x1, y1, x2, y2);
 
         tiling_pattern
             .tiling_type(TilingType::ConstantSpacing)
             .paint_type(PaintType::Colored)
             .bbox(final_bbox)
             .matrix(self.transform.to_pdf_transform())
-            .x_step(final_bbox.x2 - final_bbox.x1)
-            .y_step(final_bbox.y2 - final_bbox.y1);
+            .x_step(self.x_step)
+            .y_step(self.y_step);
 
         tiling_pattern.finish();
         chunk_container.streams.patterns.push(chunk);

@@ -1,0 +1,142 @@
+%PDF-1.7
+%AAAA
+
+1 0 obj
+<<
+  /Type /Pages
+  /Count 1
+  /Kids [9 0 R]
+>>
+endobj
+
+2 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+  /Pattern <<
+    /p0 8 0 R
+  >>
+>>
+endobj
+
+3 0 obj
+<<
+  /FunctionType 2
+  /Range [0 1 0 1 0 1]
+  /C0 [0.8196 0.1412 0.1843]
+  /C1 [0.8196 0.1412 0.1843]
+  /Domain [0 1]
+  /N 1
+>>
+endobj
+
+4 0 obj
+<<
+  /FunctionType 2
+  /Range [0 1 0 1 0 1]
+  /C0 [0.8196 0.1412 0.1843]
+  /C1 [0.1216 0.4353 0.9216]
+  /Domain [0 1]
+  /N 1
+>>
+endobj
+
+5 0 obj
+<<
+  /FunctionType 2
+  /Range [0 1 0 1 0 1]
+  /C0 [0.1216 0.4353 0.9216]
+  /C1 [0.1216 0.4353 0.9216]
+  /Domain [0 1]
+  /N 1
+>>
+endobj
+
+6 0 obj
+<<
+  /FunctionType 3
+  /Domain [0 1]
+  /Range [0 1 0 1 0 1]
+  /Functions [3 0 R 4 0 R 5 0 R]
+  /Bounds [0.3 0.30001003]
+  /Encode [0 1 0 1 0 1]
+>>
+endobj
+
+7 0 obj
+<<
+  /ShadingType 2
+  /ColorSpace /DeviceRGB
+  /Function 6 0 R
+  /Coords [86.72402 135.2918 113.27598 -15.291794]
+  /Extend [true true]
+>>
+endobj
+
+8 0 obj
+<<
+  /Type /Pattern
+  /PatternType 2
+  /Shading 7 0 R
+  /Matrix [0.75 0 0 -0.75 15 826.92]
+>>
+endobj
+
+9 0 obj
+<<
+  /Type /Page
+  /Resources 2 0 R
+  /MediaBox [0 0 200 200]
+  /Parent 1 0 R
+  /Contents 10 0 R
+>>
+endobj
+
+10 0 obj
+<<
+  /Length 81
+>>
+stream
+q
+1 0 0 -1 0 200 cm
+/Pattern cs
+/p0 scn
+20 20 m
+180 20 l
+180 180 l
+20 180 l
+h
+f
+Q
+endstream
+endobj
+
+11 0 obj
+<<
+  /Type /Catalog
+  /Pages 1 0 R
+>>
+endobj
+
+xref
+0 12
+0000000000 65535 f
+0000000016 00000 n
+0000000080 00000 n
+0000000175 00000 n
+0000000319 00000 n
+0000000463 00000 n
+0000000607 00000 n
+0000000770 00000 n
+0000000925 00000 n
+0000001035 00000 n
+0000001151 00000 n
+0000001286 00000 n
+trailer
+<<
+  /Size 12
+  /Root 11 0 R
+  /ID [(CEQe6cb9vgBxYLDMiqFS6Q==) (CEQe6cb9vgBxYLDMiqFS6Q==)]
+>>
+startxref
+1341
+%%EOF

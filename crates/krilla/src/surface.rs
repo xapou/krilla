@@ -655,6 +655,8 @@ impl<'a> Surface<'a> {
             }
             InnerPaint::SweepGradient(r) => r.stops.iter().any(|s| s.opacity != NormalizedF32::ONE),
             InnerPaint::Pattern(_) => false,
+            InnerPaint::PlacedPattern(_) => false,
+            InnerPaint::AxialShading(_) => false,
         };
 
         let complex_stroke = self

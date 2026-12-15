@@ -205,3 +205,161 @@ mod tiling {
         surface.draw_path(&path)
     }
 }
+
+mod given {
+    use krilla::geom::Transform;
+    use krilla::num::NormalizedF32;
+    use krilla::page::Page;
+    use krilla::paint::{AxialShading, Fill, PlacedPattern, ShadingStop};
+    use krilla_macros::snapshot;
+
+    use crate::{basic_pattern_stream, rect_to_path};
+
+    fn stop(offset: f32, color: [f32; 3]) -> ShadingStop {
+        ShadingStop { offset, color }
+    }
+
+    fn fill_with_shading(page: &mut Page, stops: Vec<ShadingStop>) {
+        let mut surface = page.surface();
+        let shading = AxialShading {
+            coords: [86.724022, 135.291794, 113.275978, -15.2917938],
+            matrix: Transform::from_row(0.75, 0.0, 0.0, -0.75, 15.0, 826.92),
+            stops,
+        };
+
+        surface.set_fill(Some(Fill {
+            paint: shading.into(),
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(20.0, 20.0, 180.0, 180.0));
+    }
+
+    // The colors keep the four decimals they are given with.
+    #[snapshot]
+    fn pattern_axial_shading_two_stops(page: &mut Page) {
+        fill_with_shading(
+            page,
+            vec![
+                stop(0.0, [0.8196, 0.1412, 0.1843]),
+                stop(1.0, [0.1216, 0.4353, 0.9216]),
+            ],
+        );
+    }
+
+    // The matrix is not combined with the transform of the surface.
+    #[snapshot]
+    fn pattern_axial_shading_under_transform(page: &mut Page) {
+        let mut surface = page.surface();
+        surface.push_transform(&Transform::from_scale(2.0, 2.0));
+        let shading = AxialShading {
+            coords: [0.0, 0.0, 200.0, 0.0],
+            matrix: Transform::from_row(0.75, 0.0, 0.0, -0.75, 15.0, 826.92),
+            stops: vec![
+                stop(0.0, [0.8196, 0.1412, 0.1843]),
+                stop(1.0, [0.1216, 0.4353, 0.9216]),
+            ],
+        };
+        surface.set_fill(Some(Fill {
+            paint: shading.into(),
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(10.0, 10.0, 90.0, 90.0));
+        surface.pop();
+    }
+
+    // A stop that repeats an offset is kept: the bounds are the caller's.
+    #[snapshot]
+    fn pattern_axial_shading_stitched(page: &mut Page) {
+        fill_with_shading(
+            page,
+            vec![
+                stop(0.0, [0.8196, 0.1412, 0.1843]),
+                stop(0.3, [0.8196, 0.1412, 0.1843]),
+                stop(0.30001003, [0.1216, 0.4353, 0.9216]),
+                stop(1.0, [0.1216, 0.4353, 0.9216]),
+            ],
+        );
+    }
+
+    #[snapshot]
+    fn pattern_axial_shading_single_stop(page: &mut Page) {
+        fill_with_shading(page, vec![stop(0.5, [0.25, 0.5, 0.75])]);
+    }
+
+    #[snapshot]
+    fn pattern_axial_shading_no_stop(page: &mut Page) {
+        fill_with_shading(page, vec![]);
+    }
+
+    // No device color space: the shading is in the sRGB profile.
+    #[snapshot(settings_7)]
+    fn pattern_axial_shading_pdf_a2b(page: &mut Page) {
+        fill_with_shading(
+            page,
+            vec![
+                stop(0.0, [0.8196, 0.1412, 0.1843]),
+                stop(1.0, [0.1216, 0.4353, 0.9216]),
+            ],
+        );
+    }
+
+    fn fill_with_placed_pattern(page: &mut Page, opacity: f32) {
+        let mut surface = page.surface();
+        // The transform of the surface applies to the path, not to the
+        // pattern.
+        surface.push_transform(&Transform::from_scale(2.0, 2.0));
+        let stream_builder = surface.stream_builder();
+        let pattern_stream = basic_pattern_stream(stream_builder);
+
+        let pattern = PlacedPattern {
+            stream: pattern_stream,
+            matrix: Transform::from_row(1.25, 0.0, 0.0, -1.40625, -0.00000095367432, 842.0),
+            bbox: [8.4000006, 2.1902466, 32.400002, 18.190247],
+            x_step: 24.0,
+            y_step: 16.0,
+        };
+
+        surface.set_fill(Some(Fill {
+            paint: pattern.into(),
+            opacity: NormalizedF32::new(opacity).unwrap(),
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(10.0, 10.0, 90.0, 90.0));
+        surface.pop();
+    }
+
+    #[snapshot]
+    fn pattern_placed_basic(page: &mut Page) {
+        fill_with_placed_pattern(page, 1.0);
+    }
+
+    #[snapshot]
+    fn pattern_placed_with_opacity(page: &mut Page) {
+        fill_with_placed_pattern(page, 0.5);
+    }
+
+    // The steps are not the size of the bounding box.
+    #[snapshot]
+    fn pattern_placed_steps_larger_than_cell(page: &mut Page) {
+        let mut surface = page.surface();
+        let stream_builder = surface.stream_builder();
+        let pattern_stream = basic_pattern_stream(stream_builder);
+
+        let pattern = PlacedPattern {
+            stream: pattern_stream,
+            matrix: Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, 200.0),
+            bbox: [0.0, 0.0, 20.0, 20.0],
+            x_step: 30.0,
+            y_step: 250.0,
+        };
+
+        surface.set_fill(Some(Fill {
+            paint: pattern.into(),
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(20.0, 20.0, 180.0, 180.0));
+    }
+}

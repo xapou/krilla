@@ -25,7 +25,7 @@ use crate::graphics::paint::{Fill, FillRule, InnerPaint, LineCap, LineJoin, Pain
 use crate::graphics::shading_function::{
     GradientProperties, GradientPropertiesExt, ShadingFunction,
 };
-use crate::graphics::shading_pattern::ShadingPattern;
+use crate::graphics::shading_pattern::{GivenShadingPattern, ShadingPattern};
 use crate::graphics::tiling_pattern::TilingPattern;
 use crate::graphics::xobject::XObject;
 use crate::interchange::tagging::ContentTag;
@@ -239,7 +239,10 @@ impl ContentBuilder {
         };
 
         let fill_prep = |sb: &mut ContentBuilder, fill: &Fill| {
-            let has_pattern = matches!(fill.paint.0, InnerPaint::Pattern(_));
+            let has_pattern = matches!(
+                fill.paint.0,
+                InnerPaint::Pattern(_) | InnerPaint::PlacedPattern(_)
+            );
             let fill_opacity = fill.opacity;
             sb.expand_bbox(Rect::from_tsp(path.bounds()));
 
@@ -251,7 +254,10 @@ impl ContentBuilder {
         };
 
         let stroke_prep = |sb: &mut ContentBuilder, stroke: &Stroke, stroke_bbox: Rect| {
-            let is_pattern = matches!(stroke.paint.0, InnerPaint::Pattern(_));
+            let is_pattern = matches!(
+                stroke.paint.0,
+                InnerPaint::Pattern(_) | InnerPaint::PlacedPattern(_)
+            );
             let stroke_opacity = stroke.opacity;
             sb.expand_bbox(stroke_bbox);
 
@@ -439,7 +445,10 @@ impl ContentBuilder {
         let set_fill_opacity = |sb: &mut ContentBuilder, fill: &Fill| {
             // PDF viewers don't show patterns with fill/stroke opacities consistently.
             // Because of this, the opacity is accounted for in the pattern itself.
-            if !matches!(&fill.paint.0, &InnerPaint::Pattern(_)) {
+            if !matches!(
+                &fill.paint.0,
+                &InnerPaint::Pattern(_) | &InnerPaint::PlacedPattern(_)
+            ) {
                 sb.set_fill_opacity(fill.opacity);
             }
         };
@@ -447,7 +456,10 @@ impl ContentBuilder {
         let set_stroke_opacity = |sb: &mut ContentBuilder, stroke: &Stroke| {
             // PDF viewers don't show patterns with fill/stroke opacities consistently.
             // Because of this, the opacity is accounted for in the pattern itself.
-            if !matches!(&stroke.paint.0, &InnerPaint::Pattern(_)) {
+            if !matches!(
+                &stroke.paint.0,
+                &InnerPaint::Pattern(_) | &InnerPaint::PlacedPattern(_)
+            ) {
                 // PDF viewers don't show patterns with fill/stroke opacities consistently.
                 // Because of this, the opacity is accounted for in the pattern itself.
                 sb.set_stroke_opacity(stroke.opacity);
@@ -1130,6 +1142,34 @@ impl ContentBuilder {
 
                 let color_space = self.rd_builder.register_resource::<resource::Pattern>(
                     sc.register_resourceable(chunk_container, tiling_pattern),
+                );
+                set_pattern_fn(&mut self.content, color_space);
+            }
+            InnerPaint::PlacedPattern(pat) => {
+                let pat = Arc::unwrap_or_clone(pat.clone());
+
+                // The matrix is the caller's: no transform of the surface
+                // is applied to it.
+                let tiling_pattern = TilingPattern::new_placed(
+                    pat.stream,
+                    pat.matrix,
+                    opacity,
+                    pat.bbox,
+                    pat.x_step,
+                    pat.y_step,
+                    sc,
+                    chunk_container,
+                );
+
+                let color_space = self.rd_builder.register_resource::<resource::Pattern>(
+                    sc.register_resourceable(chunk_container, tiling_pattern),
+                );
+                set_pattern_fn(&mut self.content, color_space);
+            }
+            InnerPaint::AxialShading(shading) => {
+                let shading_pattern = GivenShadingPattern::new(shading.clone());
+                let color_space = self.rd_builder.register_resource::<resource::Pattern>(
+                    sc.register_resourceable(chunk_container, shading_pattern),
                 );
                 set_pattern_fn(&mut self.content, color_space);
             }

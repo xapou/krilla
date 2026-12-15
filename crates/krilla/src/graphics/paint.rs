@@ -163,6 +163,110 @@ impl Hash for Pattern {
     }
 }
 
+/// A tiling pattern whose cell is placed by the caller.
+///
+/// The cell of a [`Pattern`] always is `[0 0 width height]`, and its
+/// transform is combined with the transforms of the surface it is used
+/// on. Here the bounding box, the steps and the matrix are written to the
+/// file exactly as they are given, for callers that need full control over
+/// the numbers of the pattern dictionary.
+///
+/// IMPORTANT: Note that you must only use a pattern in the document that you created it with!
+/// If you use it in a different document, you will end up with an invalid PDF file.
+#[derive(Debug, PartialEq, Clone)]
+pub struct PlacedPattern {
+    /// The stream of the pattern.
+    pub stream: Stream,
+    /// The matrix of the pattern, from pattern space to the default
+    /// coordinate space of the content stream the pattern is used in.
+    ///
+    /// It is written as is: no transform of the surface is applied to it,
+    /// including the one that makes the y axis of a page point downwards.
+    pub matrix: Transform,
+    /// The bounding box of the cell in pattern space: `[x0, y0, x1, y1]`.
+    pub bbox: [f32; 4],
+    /// The horizontal distance between two cells, in pattern space.
+    pub x_step: f32,
+    /// The vertical distance between two cells, in pattern space.
+    pub y_step: f32,
+}
+
+impl Eq for PlacedPattern {}
+
+impl Hash for PlacedPattern {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.stream.hash(state);
+        self.matrix.hash(state);
+        for el in &self.bbox {
+            el.to_bits().hash(state);
+        }
+        self.x_step.to_bits().hash(state);
+        self.y_step.to_bits().hash(state);
+    }
+}
+
+/// A color stop of an [`AxialShading`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadingStop {
+    /// The offset of the stop along the axis, between 0 and 1.
+    pub offset: f32,
+    /// The red, green and blue components of the stop in sRGB, each
+    /// between 0 and 1. They are written as they are given, so a caller
+    /// that wants four decimals in the file passes numbers that are
+    /// rounded to four decimals.
+    pub color: [f32; 3],
+}
+
+impl Eq for ShadingStop {}
+
+impl Hash for ShadingStop {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.offset.to_bits().hash(state);
+        for el in &self.color {
+            el.to_bits().hash(state);
+        }
+    }
+}
+
+/// An axial shading in sRGB whose numbers are written as they are given.
+///
+/// A [`LinearGradient`] holds its colors in 8 bits, pads its stops to the
+/// offsets 0 and 1 and combines its transform with the transforms of the
+/// surface. Here the coordinates of the axis, the matrix of the pattern,
+/// and the offsets and color components of the stops are written to the
+/// file exactly as they are given. The shading is extended on both sides
+/// of the axis.
+///
+/// Two stops are written as one exponential function, more as a stitching
+/// function with one exponential function between each two neighbors. The
+/// offsets must not decrease, the first one must be 0 and the last one 1.
+/// A single stop is a solid color, and no stop is black.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AxialShading {
+    /// The coordinates of the axis in pattern space: `[x0, y0, x1, y1]`.
+    pub coords: [f32; 4],
+    /// The matrix of the pattern, from pattern space to the default
+    /// coordinate space of the content stream the shading is used in.
+    ///
+    /// It is written as is: no transform of the surface is applied to it,
+    /// including the one that makes the y axis of a page point downwards.
+    pub matrix: Transform,
+    /// The color stops of the shading.
+    pub stops: Vec<ShadingStop>,
+}
+
+impl Eq for AxialShading {}
+
+impl Hash for AxialShading {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for el in &self.coords {
+            el.to_bits().hash(state);
+        }
+        self.matrix.hash(state);
+        self.stops.hash(state);
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Hash, Clone)]
 pub(crate) enum InnerPaint {
     Color(Color),
@@ -170,6 +274,8 @@ pub(crate) enum InnerPaint {
     RadialGradient(RadialGradient),
     SweepGradient(SweepGradient),
     Pattern(Arc<Pattern>),
+    PlacedPattern(Arc<PlacedPattern>),
+    AxialShading(Arc<AxialShading>),
 }
 
 /// A paint.
@@ -237,6 +343,18 @@ impl From<SweepGradient> for Paint {
 impl From<Pattern> for Paint {
     fn from(value: Pattern) -> Self {
         Paint(InnerPaint::Pattern(Arc::new(value)))
+    }
+}
+
+impl From<PlacedPattern> for Paint {
+    fn from(value: PlacedPattern) -> Self {
+        Paint(InnerPaint::PlacedPattern(Arc::new(value)))
+    }
+}
+
+impl From<AxialShading> for Paint {
+    fn from(value: AxialShading) -> Self {
+        Paint(InnerPaint::AxialShading(Arc::new(value)))
     }
 }
 

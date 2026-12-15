@@ -11,8 +11,9 @@ use crate::chunk_container::ChunkContainer;
 use crate::configure::ValidationError;
 use crate::geom::{Rect, Transform};
 use crate::graphics::color::luma;
+use crate::graphics::color::rgb;
 use crate::graphics::color::{Color, ColorSpace};
-use crate::graphics::paint::{LinearGradient, RadialGradient, SweepGradient};
+use crate::graphics::paint::{LinearGradient, RadialGradient, ShadingStop, SweepGradient};
 use crate::graphics::paint::{SpreadMethod, Stop};
 use crate::num::NormalizedF32;
 use crate::resource;
@@ -335,6 +336,79 @@ fn serialize_axial_radial_shading(
     shading.anti_alias(radial_axial_gradient.anti_alias);
     shading.function(function_ref);
     shading.coords(radial_axial_gradient.coords.iter().copied());
+    shading.extend([true, true]);
+    shading.finish();
+}
+
+/// Write an axial shading in sRGB with the numbers it is given: the
+/// coordinates, the offsets of the stops and their color components are
+/// not changed, and no stop is added.
+pub(crate) fn serialize_given_axial_shading(
+    sc: &mut SerializeContext,
+    chunk_container: &mut ChunkContainer,
+    root_ref: Ref,
+    coords: [f32; 4],
+    stops: &[ShadingStop],
+) {
+    // A function needs two stops: one stop is a solid color, none is black.
+    let black = ShadingStop {
+        offset: 0.0,
+        color: [0.0; 3],
+    };
+    let padded;
+    let stops = match stops {
+        [] => {
+            padded = [black, black];
+            &padded[..]
+        }
+        [single] => {
+            padded = [*single, *single];
+            &padded[..]
+        }
+        _ => stops,
+    };
+
+    let cs = rgb::color_space(sc.serialize_settings().no_device_cs);
+    let registered_cs = sc.register_colorspace(chunk_container, cs.into());
+    let chunk = &mut chunk_container.non_stream.shading_functions;
+
+    let function_ref = if let [first, second] = stops {
+        serialize_exponential(first.color.to_vec(), second.color.to_vec(), chunk, sc)
+    } else {
+        let root_ref = sc.new_ref();
+        let mut functions = vec![];
+        let mut bounds = vec![];
+        let mut encode = vec![];
+
+        for window in stops.windows(2) {
+            let (first, second) = (&window[0], &window[1]);
+            bounds.push(second.offset);
+            functions.push(serialize_exponential(
+                first.color.to_vec(),
+                second.color.to_vec(),
+                chunk,
+                sc,
+            ));
+            encode.extend([0.0, 1.0]);
+        }
+
+        bounds.pop();
+        let mut stitching_function = chunk.stitching_function(root_ref);
+        stitching_function.domain([0.0, 1.0]);
+        stitching_function.range([0.0, 1.0].repeat(3));
+        stitching_function.functions(functions);
+        stitching_function.bounds(bounds);
+        stitching_function.encode(encode);
+        stitching_function.finish();
+
+        root_ref
+    };
+
+    let mut shading = chunk.function_shading(root_ref);
+    shading.shading_type(FunctionShadingType::Axial);
+    set_colorspace(registered_cs, shading.deref_mut());
+    shading.function(function_ref);
+    shading.coords(coords);
     shading.extend([true, true]);
     shading.finish();
 }
