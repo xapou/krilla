@@ -24,7 +24,7 @@ mod colr {
     use krilla::geom::Point;
     use krilla::page::PageSettings;
     use krilla::paint::Stroke;
-    use krilla::surface::Surface;
+    use krilla::surface::{Surface, TextOrigin};
     use krilla::text::TextDirection;
     use krilla::text::{Font, GlyphId};
     use krilla::Document;
@@ -158,7 +158,7 @@ mod colr {
 
 mod svg {
     use krilla::geom::Point;
-    use krilla::surface::Surface;
+    use krilla::surface::{Surface, TextOrigin};
     use krilla::text::{Font, TextDirection};
     use krilla::Document;
     use krilla_macros::visreg;
@@ -216,7 +216,7 @@ mod svg {
 mod cid {
     use krilla::geom::Point;
     use krilla::page::Page;
-    use krilla::surface::Surface;
+    use krilla::surface::{Surface, TextOrigin};
     use krilla::text::{Font, TextDirection};
     use krilla_macros::{snapshot, visreg};
 
@@ -419,7 +419,7 @@ mod type3_shape {
     use krilla::geom::{PathBuilder, Point, Rect};
     use krilla::page::Page;
     use krilla::paint::{LinearGradient, SpreadMethod};
-    use krilla::surface::Location;
+    use krilla::surface::{Location, TextOrigin};
     use krilla::text::{Font, Glyph, GlyphId, KrillaGlyph, Tag, TextDirection};
     use krilla::Document;
     use krilla_macros::snapshot;
@@ -584,7 +584,10 @@ mod type3_shape {
             None,
         )];
         let mut surface = page.surface();
-        surface.set_text_origin(Some(Point::from_xy(10.0, 50.0)));
+        surface.set_text_origin(Some(TextOrigin {
+            point: Point::from_xy(10.0, 50.0),
+            slant: 0.0,
+        }));
         surface.draw_glyphs(
             Point::from_xy(5.5, -2.0),
             &glyph,
@@ -595,6 +598,37 @@ mod type3_shape {
         );
         surface.set_text_origin(None);
         surface.draw_glyphs(Point::from_xy(5.5, 20.0), &glyph, font, "H", 16.0, false);
+    }
+
+    // The text leans in its matrix, and as paths in the same way.
+    #[snapshot(settings_1)]
+    fn font_text_origin_slanted(page: &mut Page) {
+        let font = Font::new(NOTO_SANS.clone(), 0).unwrap();
+        let glyph = [KrillaGlyph::new(
+            GlyphId::new(43),
+            0.741,
+            0.0,
+            0.0,
+            0.0,
+            0..1,
+            None,
+        )];
+        let mut surface = page.surface();
+        surface.set_text_origin(Some(TextOrigin {
+            point: Point::from_xy(10.0, 50.0),
+            slant: 0.25,
+        }));
+        for outlined in [false, true] {
+            surface.draw_glyphs(
+                Point::from_xy(5.5, -2.0),
+                &glyph,
+                font.clone(),
+                "H",
+                16.0,
+                outlined,
+            );
+        }
+        surface.set_text_origin(None);
     }
 
     // A space that is written with the embedded font program: the glyph after it has no

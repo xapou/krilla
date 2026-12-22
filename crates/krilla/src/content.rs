@@ -34,6 +34,7 @@ use crate::resource;
 use crate::resource::{Resource, ResourceDictionaryBuilder};
 use crate::serialize::{MaybeDeviceColorSpace, SerializeContext};
 use crate::stream::Stream;
+use crate::surface::TextOrigin;
 use crate::text::group::{use_text_spanner, GlyphGroup, GlyphGrouper, GlyphSpan, GlyphSpanner};
 use crate::text::type3::ColoredGlyph;
 use crate::text::{Font, FontContainer, FontIdentifier, PdfFont, PDF_UNITS_PER_EM};
@@ -59,7 +60,7 @@ pub(crate) struct ContentBuilder {
     /// drawn from there without a position of its own.
     text_position: Option<(f32, f32)>,
     /// See `Surface::set_text_origin`.
-    text_origin: Option<Point>,
+    text_origin: Option<TextOrigin>,
     pub(crate) active_marked_content: bool,
 }
 
@@ -396,7 +397,7 @@ impl ContentBuilder {
     pub(crate) fn draw_glyphs(
         &mut self,
         start: Point,
-        origin: Option<Point>,
+        origin: Option<TextOrigin>,
         sc: &mut SerializeContext,
         chunk_container: &mut ChunkContainer,
         fill: Option<&Fill>,
@@ -413,8 +414,20 @@ impl ContentBuilder {
 
         let (x, y) = (start.x, start.y);
         self.text_origin = origin;
-        // The position on the page, for the bounding box.
-        let (origin_x, origin_y) = origin.map_or((0.0, 0.0), |o| (o.x, o.y));
+        // On the page, for the bounding box.
+        let glyphs_bbox = || {
+            let on_surface = origin.map_or(start, |o| o.on_surface(start));
+            let bbox = get_glyphs_bbox(
+                glyphs,
+                on_surface.x,
+                on_surface.y,
+                font_size,
+                font.clone(),
+            );
+            origin
+                .and_then(|o| bbox.transform(o.lean()))
+                .unwrap_or(bbox)
+        };
         self.graphics_states.save_state();
 
         // Calculating the glyphs bbox is very expensive but not always necessary, so omit
@@ -427,8 +440,7 @@ impl ContentBuilder {
                            chunk_container: &mut ChunkContainer,
                            fill: &Fill| {
             let bbox = if calculate_bbox(matches!(&fill.paint.0, InnerPaint::Color(_))) {
-                let bbox =
-                    get_glyphs_bbox(glyphs, origin_x + x, origin_y + y, font_size, font.clone());
+                let bbox = glyphs_bbox();
                 sb.expand_bbox(bbox);
                 bbox
             } else {
@@ -444,8 +456,7 @@ impl ContentBuilder {
                              stroke: &Stroke| {
             let bbox = if calculate_bbox(matches!(&stroke.paint.0, InnerPaint::Color(_))) {
                 // TODO: Bbox should also account for stroke.
-                let bbox =
-                    get_glyphs_bbox(glyphs, origin_x + x, origin_y + y, font_size, font.clone());
+                let bbox = glyphs_bbox();
                 sb.expand_bbox(bbox);
                 bbox
             } else {
@@ -569,9 +580,12 @@ impl ContentBuilder {
             .register_resource(sc.register_font_identifier(font_identifier));
         self.content.set_font(font_name.to_pdf_name(), size);
         if self.text_position != Some((*cur_x, cur_y)) {
-            let (x, y) = self.text_origin.map_or((*cur_x, cur_y), |o| (o.x, o.y));
-            self.content
-                .set_text_matrix(Transform::from_row(1.0, 0.0, 0.0, -1.0, x, y).to_pdf_transform());
+            let (x, y, slant) = self
+                .text_origin
+                .map_or((*cur_x, cur_y, 0.0), |o| (o.point.x, o.point.y, o.slant));
+            self.content.set_text_matrix(
+                Transform::from_row(1.0, 0.0, slant, -1.0, x, y).to_pdf_transform(),
+            );
             if self.text_origin.is_some() {
                 self.content.next_line(*cur_x, 0.0 - cur_y);
             }

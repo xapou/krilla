@@ -41,6 +41,31 @@ use crate::text::{shape::naive_shape, TextDirection};
 /// identifier chosen by you.
 pub type Location = NonZeroU64;
 
+/// The origin of text, see [`Surface::set_text_origin`].
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct TextOrigin {
+    /// Where the origin is on the surface.
+    pub point: Point,
+    /// How far text leans to the right for each unit above the origin, 0 for upright text.
+    ///
+    /// It is written into the text matrix. The `start` of [`Surface::draw_glyphs`] is then a
+    /// position in the space that leans: a glyph above the origin starts to the right of
+    /// `start.x`.
+    pub slant: f32,
+}
+
+impl TextOrigin {
+    /// Where `start` is on the surface, if the text did not lean.
+    pub(crate) fn on_surface(self, start: Point) -> Point {
+        Point::from_xy(self.point.x + start.x, self.point.y + start.y)
+    }
+
+    /// What makes text on the surface lean about the origin.
+    pub(crate) fn lean(self) -> Transform {
+        Transform::from_row(1.0, 0.0, -self.slant, 1.0, self.slant * self.point.y, 0.0)
+    }
+}
+
 /// A surface.
 ///
 /// Represents a drawing area for defining graphical content. The origin of the
@@ -74,7 +99,7 @@ pub struct Surface<'a> {
     pub(crate) chunk_container: &'a mut ChunkContainer,
     fill: Option<Fill>,
     stroke: Option<Stroke>,
-    text_origin: Option<Point>,
+    text_origin: Option<TextOrigin>,
     bd: Builders,
     push_instructions: Vec<PushInstruction>,
     page_identifier: Option<PageTagIdentifier>,
@@ -138,7 +163,9 @@ impl<'a> Surface<'a> {
     /// If there is one, the `start` of [`Surface::draw_glyphs`] is relative to it. The text
     /// matrix is then set to the origin, and the text position is moved to `start` from there,
     /// so that both numbers are written as they are given, instead of their (rounded) sum.
-    pub fn set_text_origin(&mut self, origin: Option<Point>) {
+    ///
+    /// See [`TextOrigin::slant`] for text that leans.
+    pub fn set_text_origin(&mut self, origin: Option<TextOrigin>) {
         self.text_origin = origin;
     }
 
@@ -300,6 +327,10 @@ impl<'a> Surface<'a> {
         mut f: impl FnMut(&mut Self, GlyphId, Transform),
     ) {
         let (mut cur_x, y) = (start.x, start.y);
+        let lean = self
+            .text_origin
+            .map_or(Transform::identity(), |o| o.lean())
+            .to_tsp();
 
         for glyph in glyphs {
             let mut base_transform = tiny_skia_path::Transform::from_translate(
@@ -310,6 +341,7 @@ impl<'a> Surface<'a> {
                 font_size / font.units_per_em(),
                 -font_size / font.units_per_em(),
             ));
+            base_transform = lean.pre_concat(base_transform);
             f(self, glyph.glyph_id(), Transform::from_tsp(base_transform));
 
             cur_x += glyph.x_advance(font_size);
@@ -332,7 +364,7 @@ impl<'a> Surface<'a> {
     ) {
         let context_color = self.context_color();
         let origin = self.text_origin;
-        let on_surface = origin.map_or(start, |o| Point::from_xy(o.x + start.x, o.y + start.y));
+        let on_surface = origin.map_or(start, |o| o.on_surface(start));
         if outlined {
             self.outline_glyphs(glyphs, context_color, on_surface, font, font_size);
         } else if font.type3_shape_glyphs() && self.stroke.is_some() {
