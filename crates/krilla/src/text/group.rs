@@ -106,7 +106,7 @@ where
             U: Glyph,
         {
             let (identifier, pdf_glyph) =
-                font_container.add_glyph(ColoredGlyph::new(g.glyph_id(), context_color));
+                font_container.add_glyph(ColoredGlyph::from_glyph(g, context_color));
             let pdf_font = font_container
                 .get_from_identifier_mut(identifier.clone())
                 .unwrap();
@@ -382,7 +382,7 @@ where
 {
     // Safe because we've already added all glyphs in the text spanner.
     let font_identifier = font_container
-        .font_identifier(ColoredGlyph::new(g.glyph_id(), context_color))
+        .font_identifier(ColoredGlyph::from_glyph(g, context_color))
         .unwrap();
 
     GlyphProps {
@@ -444,7 +444,7 @@ fn check_text_span_prop(
     do_text_span: &mut bool,
 ) {
     let (identifier, pdf_glyph) =
-        font_container.add_glyph(ColoredGlyph::new(glyph.glyph_id(), context_color));
+        font_container.add_glyph(ColoredGlyph::from_glyph(glyph, context_color));
     let pdf_font = font_container
         .get_from_identifier_mut(identifier.clone())
         .unwrap();

@@ -24,8 +24,8 @@ use crate::text::cid::write_cmap_entry;
 use crate::text::cid::{CMAP_NAME, IDENTITY_H, SYSTEM_INFO};
 use crate::text::outline::glyph_path;
 use crate::text::should_outline;
-use crate::text::GlyphId;
 use crate::text::{self, Font};
+use crate::text::{Glyph, GlyphId};
 use crate::util::NameExt;
 
 pub(crate) type Gid = u8;
@@ -36,6 +36,8 @@ pub(crate) struct ColoredGlyph {
     // Some formats like COLR and SVG allow drawing the same glyph
     // with a different context color, so we need to store that as well.
     pub(crate) context_color: rgb::Color,
+    // See `Glyph::uses_font_program`.
+    pub(crate) font_program: bool,
 }
 
 impl ColoredGlyph {
@@ -43,13 +45,26 @@ impl ColoredGlyph {
         Self {
             glyph_id,
             context_color,
+            font_program: false,
         }
+    }
+
+    pub(crate) fn from_glyph(glyph: &impl Glyph, context_color: rgb::Color) -> ColoredGlyph {
+        Self {
+            font_program: glyph.uses_font_program(),
+            ..Self::new(glyph.glyph_id(), context_color)
+        }
+    }
+
+    /// Whether the glyph is written with the embedded font program.
+    pub(crate) fn uses_cid_font(&self, font: &Font) -> bool {
+        (self.font_program || !font.type3_shape_glyphs()) && should_outline(font, self.glyph_id)
     }
 
     /// Whether the glyph is written as a shape glyph, i.e. a glyph that has no color
     /// of its own and is painted with the fill that is active when the text is shown.
     pub(crate) fn is_shape_glyph(&self, font: &Font) -> bool {
-        font.type3_shape_glyphs() && should_outline(font, self.glyph_id)
+        font.type3_shape_glyphs() && !self.font_program && should_outline(font, self.glyph_id)
     }
 
     /// A shape glyph looks the same regardless of the context color, so we drop it
@@ -59,6 +74,7 @@ impl ColoredGlyph {
             Self {
                 glyph_id: self.glyph_id,
                 context_color: rgb::Color::black(),
+                font_program: false,
             }
         } else {
             self

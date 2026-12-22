@@ -7,6 +7,10 @@ use crate::text::Font;
 use crate::text::GlyphId;
 
 pub(crate) fn glyph_path(font: Font, glyph: GlyphId) -> Option<tiny_skia_path::Path> {
+    if let Some(given) = font.given_outline(glyph) {
+        return given.map(|p| p.0);
+    }
+
     let outline_glyphs = font.outline_glyphs();
     let mut outline_builder = OutlineBuilder::new();
 

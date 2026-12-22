@@ -11,7 +11,7 @@ use skrifa::{FontRef, MetadataProvider, OutlineGlyphCollection};
 use tiny_skia_path::FiniteF32;
 use yoke::{Yoke, Yokeable};
 
-use crate::geom::Rect;
+use crate::geom::{Path, Rect};
 use crate::text::GlyphId;
 use crate::util::Prehashed;
 use crate::Data;
@@ -42,7 +42,7 @@ impl Font {
     pub fn new_variable(data: Data, index: u32, variation_coords: &[(Tag, f32)]) -> Option<Self> {
         let font_info = FontInfo::new(data.as_ref(), index, variation_coords)?;
 
-        Font::new_with_info(data.clone(), Arc::new(font_info), false)
+        Font::new_with_info(data.clone(), Arc::new(font_info), false, None)
     }
 
     /// Return a font that writes its outline glyphs as Type 3 shape glyphs
@@ -80,19 +80,62 @@ impl Font {
 
         // The font has been loaded successfully before with the same data,
         // index and location, so this cannot fail.
-        Font::new_with_info(self.font_data(), self.font_info(), shape_glyphs).unwrap()
+        Font::new_with_info(
+            self.font_data(),
+            self.font_info(),
+            shape_glyphs,
+            self.0.outlines.clone(),
+        )
+        .unwrap()
+    }
+
+    /// Return a font whose outline glyphs are drawn with the outlines that `outlines`
+    /// gives, instead of those of the font program, and written as Type 3 shape glyphs
+    /// (see [`Font::with_type3_shape_glyphs`]).
+    ///
+    /// An outline is in font units, with the y axis pointing upwards, like the outlines
+    /// of the font itself. `None` stands for a glyph that draws nothing. Glyph widths,
+    /// the `/ToUnicode` map and everything else are those of the font.
+    ///
+    /// This is useful for faces that are synthesized from an existing font, for example
+    /// an emboldened one.
+    ///
+    /// `id` identifies the outlines: two fonts that are created from the same font with
+    /// the same `id` are considered to be the same font, so it must not be used for
+    /// different outlines. The outlines are always written as Type 3 shape glyphs, even if
+    /// [`Font::with_type3_shape_glyphs`] is called with `false` on the returned font.
+    pub fn with_type3_glyph_outlines(
+        &self,
+        id: u64,
+        outlines: Arc<dyn Fn(GlyphId) -> Option<Path> + Send + Sync>,
+    ) -> Self {
+        // See `Font::with_type3_shape_glyphs`.
+        Font::new_with_info(
+            self.font_data(),
+            self.font_info(),
+            true,
+            Some(Outlines { id, get: outlines }),
+        )
+        .unwrap()
+    }
+
+    /// The outline of a glyph, if it was given by the user (see
+    /// [`Font::with_type3_glyph_outlines`]).
+    pub(crate) fn given_outline(&self, glyph: GlyphId) -> Option<Option<Path>> {
+        self.0.outlines.as_ref().map(|o| (o.get)(glyph))
     }
 
     /// Whether the outline glyphs of this font are written as Type 3 shape
     /// glyphs. See [`Font::with_type3_shape_glyphs`].
     pub fn type3_shape_glyphs(&self) -> bool {
-        self.0.type3_shape_glyphs
+        self.0.type3_shape_glyphs || self.0.outlines.is_some()
     }
 
     pub(crate) fn new_with_info(
         data: Data,
         font_info: Arc<FontInfo>,
         type3_shape_glyphs: bool,
+        outlines: Option<Outlines>,
     ) -> Option<Self> {
         let yoke_data = YokeData {
             data: data.0.clone(),
@@ -117,6 +160,7 @@ impl Font {
             font_ref_yoke,
             font_info,
             type3_shape_glyphs,
+            outlines,
         }))))
     }
 
@@ -281,12 +325,22 @@ pub(crate) struct FontInfo {
     stretch: FiniteF32,
 }
 
+/// The outlines that the user gave for the glyphs of a font.
+#[derive(Clone)]
+pub(crate) struct Outlines {
+    id: u64,
+    get: Arc<dyn Fn(GlyphId) -> Option<Path> + Send + Sync>,
+}
+
 struct Repr {
     font_info: Arc<FontInfo>,
     // Whether outline glyphs should be written as Type 3 shape glyphs. This is not a
     // property of the font data, but it is part of the identity of the font, so that
     // the same data can be used with and without it in the same document.
     type3_shape_glyphs: bool,
+    // The outlines to draw instead of those of the font. Their `id` is part of the
+    // identity of the font as well.
+    outlines: Option<Outlines>,
     font_data: Data,
     font_ref_yoke: Yoke<FontRefYoke<'static>, Box<YokeData>>,
 }
@@ -300,6 +354,7 @@ impl Hash for Repr {
         // with the font being different is diminishingly low.
         self.font_info.hash(state);
         self.type3_shape_glyphs.hash(state);
+        self.outlines.as_ref().map(|o| o.id).hash(state);
     }
 }
 

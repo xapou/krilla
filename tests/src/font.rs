@@ -414,10 +414,13 @@ mod type3 {
 }
 
 mod type3_shape {
-    use krilla::geom::Point;
+    use std::sync::Arc;
+
+    use krilla::geom::{PathBuilder, Point, Rect};
     use krilla::page::Page;
     use krilla::paint::{LinearGradient, SpreadMethod};
-    use krilla::text::{Font, GlyphId, KrillaGlyph, Tag, TextDirection};
+    use krilla::surface::Location;
+    use krilla::text::{Font, Glyph, GlyphId, KrillaGlyph, Tag, TextDirection};
     use krilla::Document;
     use krilla_macros::snapshot;
 
@@ -543,6 +546,121 @@ mod type3_shape {
     #[snapshot(settings_1)]
     fn font_type3_shape_glyphs_with_color_glyphs(page: &mut Page) {
         draw(page, shape_font(&TWITTER_COLOR_EMOJI), "H😄");
+    }
+
+    // The outlines are given by the user: a box for `H`, nothing for the other glyphs.
+    #[snapshot(settings_1)]
+    fn font_type3_given_outlines(page: &mut Page) {
+        let font = Font::new(NOTO_SANS.clone(), 0).unwrap();
+        let outlines = |size: f32| {
+            Arc::new(move |glyph: GlyphId| {
+                (glyph.to_u32() == 43).then(|| {
+                    let mut builder = PathBuilder::new();
+                    builder.push_rect(Rect::from_xywh(50.0, 0.0, size, size).unwrap());
+                    builder.finish().unwrap()
+                })
+            })
+        };
+        let boxed = font.with_type3_glyph_outlines(1, outlines(500.0));
+        assert!(boxed.type3_shape_glyphs());
+        assert_ne!(font, boxed);
+        assert_ne!(font.with_type3_shape_glyphs(true), boxed);
+        assert_ne!(boxed, font.with_type3_glyph_outlines(2, outlines(600.0)));
+        assert_eq!(boxed, font.with_type3_glyph_outlines(1, outlines(500.0)));
+        draw(page, boxed, "Hi");
+    }
+
+    // The start is relative to the origin.
+    #[snapshot(settings_1)]
+    fn font_text_origin(page: &mut Page) {
+        let font = Font::new(NOTO_SANS.clone(), 0).unwrap();
+        let glyph = [KrillaGlyph::new(
+            GlyphId::new(43),
+            0.741,
+            0.0,
+            0.0,
+            0.0,
+            0..1,
+            None,
+        )];
+        let mut surface = page.surface();
+        surface.set_text_origin(Some(Point::from_xy(10.0, 50.0)));
+        surface.draw_glyphs(
+            Point::from_xy(5.5, -2.0),
+            &glyph,
+            font.clone(),
+            "H",
+            16.0,
+            false,
+        );
+        surface.set_text_origin(None);
+        surface.draw_glyphs(Point::from_xy(5.5, 20.0), &glyph, font, "H", 16.0, false);
+    }
+
+    // A space that is written with the embedded font program: the glyph after it has no
+    // position of its own.
+    #[snapshot(settings_1)]
+    fn font_type3_shape_glyphs_font_program(page: &mut Page) {
+        struct Mixed(KrillaGlyph, bool);
+
+        impl Glyph for Mixed {
+            fn glyph_id(&self) -> GlyphId {
+                self.0.glyph_id()
+            }
+
+            fn text_range(&self) -> std::ops::Range<usize> {
+                self.0.text_range()
+            }
+
+            fn x_advance(&self, size: f32) -> f32 {
+                self.0.x_advance(size)
+            }
+
+            fn x_offset(&self, size: f32) -> f32 {
+                self.0.x_offset(size)
+            }
+
+            fn y_offset(&self, size: f32) -> f32 {
+                self.0.y_offset(size)
+            }
+
+            fn y_advance(&self, size: f32) -> f32 {
+                self.0.y_advance(size)
+            }
+
+            fn location(&self) -> Option<Location> {
+                None
+            }
+
+            fn uses_font_program(&self) -> bool {
+                self.1
+            }
+        }
+
+        let glyph = |id, advance: f32, at, font_program| {
+            let advance = advance / 1000.0;
+            let glyph =
+                KrillaGlyph::new(GlyphId::new(id), advance, 0.0, 0.0, 0.0, at..at + 1, None);
+            Mixed(glyph, font_program)
+        };
+        // The second space is a Type 3 glyph, the third one is wider than the font says.
+        let glyphs = [
+            glyph(43, 741.0, 0, false),
+            glyph(3, 260.0, 1, true),
+            glyph(43, 741.0, 2, false),
+            glyph(3, 260.0, 3, false),
+            glyph(43, 741.0, 4, false),
+            glyph(3, 300.0, 5, true),
+            glyph(43, 741.0, 6, false),
+        ];
+        page.surface().draw_glyphs(
+            Point::from_xy(0.0, 50.0),
+            &glyphs,
+            shape_font(&NOTO_SANS),
+            "H H H H",
+            16.0,
+            false,
+        );
     }
 
     #[test]

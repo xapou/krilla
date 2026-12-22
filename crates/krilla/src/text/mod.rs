@@ -79,13 +79,23 @@ impl FontContainer {
         &self.cid_font
     }
 
+    /// How a glyph is written, if it has been added before.
+    #[inline]
+    fn cached(&self, glyph: &ColoredGlyph) -> Option<&(FontIdentifier, PDFGlyph)> {
+        // The same glyph can be in both caches if the font has Type 3 shape glyphs.
+        if self.font.type3_shape_glyphs() && !glyph.font_program {
+            return self.type3_cache.get(glyph);
+        }
+
+        self.cid_cache
+            .get(&glyph.glyph_id.to_u32())
+            .or_else(|| self.type3_cache.get(glyph))
+    }
+
     #[inline]
     pub(crate) fn font_identifier(&self, glyph: ColoredGlyph) -> Option<FontIdentifier> {
         let glyph = glyph.normalized(&self.font);
-        let (id, _) = self
-            .cid_cache
-            .get(&glyph.glyph_id.to_u32())
-            .or_else(|| self.type3_cache.get(&glyph))?;
+        let (id, _) = self.cached(&glyph)?;
         Some(id.clone())
     }
 
@@ -120,14 +130,10 @@ impl FontContainer {
     #[inline]
     pub(crate) fn add_glyph(&mut self, glyph: ColoredGlyph) -> (FontIdentifier, PDFGlyph) {
         let glyph = glyph.normalized(&self.font);
-        if let Some(e) = self
-            .cid_cache
-            .get(&glyph.glyph_id.to_u32())
-            .or_else(|| self.type3_cache.get(&glyph))
-        {
+        if let Some(e) = self.cached(&glyph) {
             // We already know whether this glyph uses a CID or Type3 glyph.
             e.clone()
-        } else if !self.font.type3_shape_glyphs() && should_outline(&self.font, glyph.glyph_id) {
+        } else if glyph.uses_cid_font(&self.font) {
             let cid = self.cid_font.add_glyph(glyph.glyph_id);
             let res = (self.cid_font.identifier(), PDFGlyph::Cid(cid));
             self.cid_cache.insert(glyph.glyph_id.to_u32(), res.clone());

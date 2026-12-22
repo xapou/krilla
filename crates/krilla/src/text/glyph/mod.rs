@@ -103,6 +103,15 @@ pub trait Glyph {
     /// A location identifying the glyph. If set, `krilla` will automatically call
     /// `set_location` before processing the glyph.
     fn location(&self) -> Option<crate::surface::Location>;
+    /// Whether the glyph is written with the embedded font program, even if the font writes
+    /// its outline glyphs as Type 3 shape glyphs (see [`Font::with_type3_shape_glyphs`] and
+    /// [`Font::with_type3_glyph_outlines`]). The glyph that comes right after it continues
+    /// from where it ends, without a position of its own.
+    ///
+    /// This is useful for glyphs that draw nothing, like spaces.
+    fn uses_font_program(&self) -> bool {
+        false
+    }
 }
 
 /// A glyph type that implements `Glyph`.

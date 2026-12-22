@@ -74,6 +74,7 @@ pub struct Surface<'a> {
     pub(crate) chunk_container: &'a mut ChunkContainer,
     fill: Option<Fill>,
     stroke: Option<Stroke>,
+    text_origin: Option<Point>,
     bd: Builders,
     push_instructions: Vec<PushInstruction>,
     page_identifier: Option<PageTagIdentifier>,
@@ -95,6 +96,7 @@ impl<'a> Surface<'a> {
             page_identifier,
             fill: None,
             stroke: None,
+            text_origin: None,
             push_instructions: vec![],
             finish_fn,
         }
@@ -129,6 +131,15 @@ impl<'a> Surface<'a> {
     /// Get the currently active stroke.
     pub fn get_stroke(&mut self) -> Option<&Stroke> {
         self.stroke.as_ref()
+    }
+
+    /// Set the origin of the text that is drawn from now on.
+    ///
+    /// If there is one, the `start` of [`Surface::draw_glyphs`] is relative to it. The text
+    /// matrix is then set to the origin, and the text position is moved to `start` from there,
+    /// so that both numbers are written as they are given, instead of their (rounded) sum.
+    pub fn set_text_origin(&mut self, origin: Option<Point>) {
+        self.text_origin = origin;
     }
 
     /// Draw a path using the currently active fill and/or stroke.
@@ -320,8 +331,10 @@ impl<'a> Surface<'a> {
         outlined: bool,
     ) {
         let context_color = self.context_color();
+        let origin = self.text_origin;
+        let on_surface = origin.map_or(start, |o| Point::from_xy(o.x + start.x, o.y + start.y));
         if outlined {
-            self.outline_glyphs(glyphs, context_color, start, font, font_size);
+            self.outline_glyphs(glyphs, context_color, on_surface, font, font_size);
         } else if font.type3_shape_glyphs() && self.stroke.is_some() {
             // The text rendering mode has no effect on Type 3 fonts, so shape glyphs
             // can only be filled when they are shown as text. This is why we draw the
@@ -329,6 +342,7 @@ impl<'a> Surface<'a> {
             if let Some(f) = self.fill.as_ref() {
                 self.bd.get_mut().draw_glyphs(
                     start,
+                    origin,
                     self.sc,
                     self.chunk_container,
                     Some(f),
@@ -339,10 +353,10 @@ impl<'a> Surface<'a> {
                     text,
                     font_size,
                 );
-                self.stroke_outline_glyphs(glyphs, start, font, font_size);
+                self.stroke_outline_glyphs(glyphs, on_surface, font, font_size);
             } else {
                 // There is nothing that we could show as text.
-                self.outline_glyphs(glyphs, context_color, start, font, font_size);
+                self.outline_glyphs(glyphs, context_color, on_surface, font, font_size);
             }
         } else {
             match (self.fill.as_ref(), self.stroke.as_ref()) {
@@ -352,6 +366,7 @@ impl<'a> Surface<'a> {
                         // text twice, we fill the text as normal text and then stroke it as a path.
                         self.bd.get_mut().draw_glyphs(
                             start,
+                            origin,
                             self.sc,
                             self.chunk_container,
                             Some(f),
@@ -363,10 +378,11 @@ impl<'a> Surface<'a> {
                             font_size,
                         );
 
-                        self.outline_glyphs(glyphs, context_color, start, font, font_size);
+                        self.outline_glyphs(glyphs, context_color, on_surface, font, font_size);
                     } else {
                         self.bd.get_mut().draw_glyphs(
                             start,
+                            origin,
                             self.sc,
                             self.chunk_container,
                             Some(f),
@@ -382,6 +398,7 @@ impl<'a> Surface<'a> {
                 (None, Some(s)) => {
                     self.bd.get_mut().draw_glyphs(
                         start,
+                        origin,
                         self.sc,
                         self.chunk_container,
                         None,
@@ -396,6 +413,7 @@ impl<'a> Surface<'a> {
                 (Some(f), None) => {
                     self.bd.get_mut().draw_glyphs(
                         start,
+                        origin,
                         self.sc,
                         self.chunk_container,
                         Some(f),
@@ -411,6 +429,7 @@ impl<'a> Surface<'a> {
                     // Draw with black by default.
                     self.bd.get_mut().draw_glyphs(
                         start,
+                        origin,
                         self.sc,
                         self.chunk_container,
                         Some(&Fill::default()),

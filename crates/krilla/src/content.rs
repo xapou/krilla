@@ -55,6 +55,11 @@ pub(crate) struct ContentBuilder {
     bbox_important: bool,
     /// A temporary buffer that's reused across the builder.
     scratch: Vec<u8>,
+    /// Where the last text showing operator left the text position, if the next glyph is
+    /// drawn from there without a position of its own.
+    text_position: Option<(f32, f32)>,
+    /// See `Surface::set_text_origin`.
+    text_origin: Option<Point>,
     pub(crate) active_marked_content: bool,
 }
 
@@ -82,6 +87,8 @@ impl ContentBuilder {
             graphics_states: GraphicsStates::new(),
             bbox: None,
             scratch: Vec::new(),
+            text_position: None,
+            text_origin: None,
             active_marked_content: false,
         }
     }
@@ -389,6 +396,7 @@ impl ContentBuilder {
     pub(crate) fn draw_glyphs(
         &mut self,
         start: Point,
+        origin: Option<Point>,
         sc: &mut SerializeContext,
         chunk_container: &mut ChunkContainer,
         fill: Option<&Fill>,
@@ -404,6 +412,9 @@ impl ContentBuilder {
         }
 
         let (x, y) = (start.x, start.y);
+        self.text_origin = origin;
+        // The position on the page, for the bounding box.
+        let (origin_x, origin_y) = origin.map_or((0.0, 0.0), |o| (o.x, o.y));
         self.graphics_states.save_state();
 
         // Calculating the glyphs bbox is very expensive but not always necessary, so omit
@@ -416,7 +427,8 @@ impl ContentBuilder {
                            chunk_container: &mut ChunkContainer,
                            fill: &Fill| {
             let bbox = if calculate_bbox(matches!(&fill.paint.0, InnerPaint::Color(_))) {
-                let bbox = get_glyphs_bbox(glyphs, x, y, font_size, font.clone());
+                let bbox =
+                    get_glyphs_bbox(glyphs, origin_x + x, origin_y + y, font_size, font.clone());
                 sb.expand_bbox(bbox);
                 bbox
             } else {
@@ -432,7 +444,8 @@ impl ContentBuilder {
                              stroke: &Stroke| {
             let bbox = if calculate_bbox(matches!(&stroke.paint.0, InnerPaint::Color(_))) {
                 // TODO: Bbox should also account for stroke.
-                let bbox = get_glyphs_bbox(glyphs, x, y, font_size, font.clone());
+                let bbox =
+                    get_glyphs_bbox(glyphs, origin_x + x, origin_y + y, font_size, font.clone());
                 sb.expand_bbox(bbox);
                 bbox
             } else {
@@ -555,9 +568,23 @@ impl ContentBuilder {
             .rd_builder
             .register_resource(sc.register_font_identifier(font_identifier));
         self.content.set_font(font_name.to_pdf_name(), size);
-        self.content.set_text_matrix(
-            Transform::from_row(1.0, 0.0, 0.0, -1.0, *cur_x, cur_y).to_pdf_transform(),
-        );
+        if self.text_position != Some((*cur_x, cur_y)) {
+            let (x, y) = self.text_origin.map_or((*cur_x, cur_y), |o| (o.x, o.y));
+            self.content
+                .set_text_matrix(Transform::from_row(1.0, 0.0, 0.0, -1.0, x, y).to_pdf_transform());
+            if self.text_origin.is_some() {
+                self.content.next_line(*cur_x, 0.0 - cur_y);
+            }
+        }
+
+        // See `Glyph::uses_font_program`.
+        let leaves_position = glyphs.iter().all(|glyph| {
+            let font = pdf_font.font();
+            let advance = font.advance_width(glyph.glyph_id());
+            glyph.uses_font_program()
+                && glyph.x_offset(1.0) == 0.0
+                && advance.map(|n| n / font.units_per_em()) == Some(glyph.x_advance(1.0))
+        });
 
         for glyph in glyphs {
             if glyph.glyph_id() == GlyphId::new(0)
@@ -578,6 +605,7 @@ impl ContentBuilder {
         if let [glyph] = glyphs {
             if approx_eq!(f32, glyph.x_offset(1.0), 0.0, epsilon = 0.001) {
                 self.encode_single_glyph(cur_x, pdf_font, size, context_color, glyph);
+                self.text_position = leaves_position.then_some((*cur_x, cur_y));
                 return;
             }
         }
@@ -589,6 +617,7 @@ impl ContentBuilder {
             context_color,
             glyphs,
         );
+        self.text_position = leaves_position.then_some((*cur_x, cur_y));
     }
 
     fn encode_single_glyph(
@@ -600,7 +629,7 @@ impl ContentBuilder {
         glyph: &impl Glyph,
     ) {
         let pdf_glyph = pdf_font
-            .get_gid(ColoredGlyph::new(glyph.glyph_id(), context_color))
+            .get_gid(ColoredGlyph::from_glyph(glyph, context_color))
             .unwrap();
         self.scratch.clear();
         let encoded = &mut self.scratch;
@@ -626,7 +655,7 @@ impl ContentBuilder {
 
         for glyph in glyphs {
             let pdf_glyph = pdf_font
-                .get_gid(ColoredGlyph::new(glyph.glyph_id(), context_color))
+                .get_gid(ColoredGlyph::from_glyph(glyph, context_color))
                 .unwrap();
 
             let scale = |val| val * pdf_font.units_per_em();
@@ -705,6 +734,7 @@ impl ContentBuilder {
 
                 action(sb, sc, chunk_container);
                 sb.content.begin_text();
+                sb.text_position = None;
 
                 let font_container = sc.register_font_container(font.clone());
                 let do_text_span = reversed
