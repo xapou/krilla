@@ -24,7 +24,7 @@ mod colr {
     use krilla::geom::Point;
     use krilla::page::PageSettings;
     use krilla::paint::Stroke;
-    use krilla::surface::{Surface, TextOrigin};
+    use krilla::surface::Surface;
     use krilla::text::TextDirection;
     use krilla::text::{Font, GlyphId};
     use krilla::Document;
@@ -158,7 +158,7 @@ mod colr {
 
 mod svg {
     use krilla::geom::Point;
-    use krilla::surface::{Surface, TextOrigin};
+    use krilla::surface::Surface;
     use krilla::text::{Font, TextDirection};
     use krilla::Document;
     use krilla_macros::visreg;
@@ -216,7 +216,7 @@ mod svg {
 mod cid {
     use krilla::geom::Point;
     use krilla::page::Page;
-    use krilla::surface::{Surface, TextOrigin};
+    use krilla::surface::Surface;
     use krilla::text::{Font, TextDirection};
     use krilla_macros::{snapshot, visreg};
 
@@ -598,6 +598,28 @@ mod type3_shape {
         );
         surface.set_text_origin(None);
         surface.draw_glyphs(Point::from_xy(5.5, 20.0), &glyph, font, "H", 16.0, false);
+    }
+
+    // The subset of one glyph has a spare one, with its width.
+    #[snapshot(settings_1)]
+    fn font_subset_of_one_glyph(page: &mut Page) {
+        let mut surface = page.surface();
+        surface.draw_glyphs(
+            Point::from_xy(5.5, 20.0),
+            &[KrillaGlyph::new(
+                GlyphId::new(43),
+                0.741,
+                0.0,
+                0.0,
+                0.0,
+                0..1,
+                None,
+            )],
+            Font::new(NOTO_SANS.clone(), 0).unwrap(),
+            "H",
+            16.0,
+            false,
+        );
     }
 
     // The text leans in its matrix, and as paths in the same way.

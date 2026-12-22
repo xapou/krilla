@@ -6,6 +6,7 @@ use skrifa::instance::Size;
 use skrifa::outline::DrawSettings;
 use skrifa::prelude::LocationRef;
 use skrifa::raw::tables::cff::Cff;
+use skrifa::raw::tables::glyf::Glyph;
 use skrifa::raw::{TableProvider, TopLevelTable};
 use std::hash::Hash;
 use std::ops::DerefMut;
@@ -184,6 +185,30 @@ impl CIDFont {
         FontIdentifier::Cid(CIDIdentifier(self.font.clone()))
     }
 
+    /// A glyph to add to a subset that holds one glyph beside `.notdef`.
+    ///
+    /// PDFium draws a glyph with hints otherwise in a TrueType font of two
+    /// glyphs than in one of more. A subset that keeps the glyph IDs of the font, as that of Skia,
+    /// has two glyphs only for the glyph 1, so this returns `None` for it. The
+    /// glyph is an empty one if there is any, and otherwise a simple one.
+    fn spare_glyph(&self) -> Option<u16> {
+        let font = self.font.font_ref();
+        let (loca, glyf) = (font.loca(None).ok()?, font.glyf().ok()?);
+        let used = self.glyph_remapper.remapped_gids().nth(1)?;
+        if used == 1 {
+            return None;
+        }
+        let mut simple = None;
+        for glyph in (1..u16::try_from(self.font.num_glyphs()).ok()?).filter(|g| *g != used) {
+            match loca.get_glyf(skrifa::GlyphId::new(u32::from(glyph)), &glyf) {
+                Ok(None) => return Some(glyph),
+                Ok(Some(Glyph::Simple(_))) if simple.is_none() => simple = Some(glyph),
+                _ => {}
+            }
+        }
+        simple
+    }
+
     pub(crate) fn serialize(
         &self,
         sc: &mut SerializeContext,
@@ -200,6 +225,7 @@ impl CIDFont {
         let data_ref = sc.new_ref();
 
         let glyph_remapper = &self.glyph_remapper;
+        let mut widths = self.widths.clone();
 
         let is_glyf = self.font.font_ref().glyf().is_ok();
         let is_cff = self.font.font_ref().cff().is_ok();
@@ -234,7 +260,19 @@ impl CIDFont {
             sc.register_validation_error(ValidationError::RestrictedLicense(self.font.clone()));
         }
 
-        let (subsetted, global_bbox) = subset_font(self.font.clone(), glyph_remapper)?;
+        let (mut subsetted, mut global_bbox) = subset_font(self.font.clone(), glyph_remapper)?;
+        if is_glyf && subsetted.num_glyphs() == 2 {
+            if let Some(spare) = self.spare_glyph() {
+                let mut with_spare = glyph_remapper.clone();
+                with_spare.remap(spare);
+                (subsetted, global_bbox) = subset_font(self.font.clone(), &with_spare)?;
+                widths.push(
+                    self.font
+                        .advance_width(GlyphId::new(u32::from(spare)))
+                        .unwrap_or(0.0),
+                );
+            }
+        }
         let num_glyphs = subsetted.num_glyphs();
         let subsetted_data = subsetted.font_data().0;
 
@@ -287,7 +325,7 @@ impl CIDFont {
 
         let mut first = 0;
         let mut width_writer = cid.widths();
-        for (w, group) in self.widths.group_by_key(|&w| w) {
+        for (w, group) in widths.group_by_key(|&w| w) {
             let end = first + group.len();
             if w != 0.0 {
                 let last = end - 1;
