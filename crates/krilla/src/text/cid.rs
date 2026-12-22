@@ -188,9 +188,10 @@ impl CIDFont {
     /// A glyph to add to a subset that holds one glyph beside `.notdef`.
     ///
     /// PDFium draws a glyph with hints otherwise in a TrueType font of two
-    /// glyphs than in one of more. A subset that keeps the glyph IDs of the font, as that of Skia,
-    /// has two glyphs only for the glyph 1, so this returns `None` for it. The
-    /// glyph is an empty one if there is any, and otherwise a simple one.
+    /// glyphs than in one of more. A subset that keeps the glyph IDs of the
+    /// font, as that of Skia, has two glyphs only for the glyph 1, so this
+    /// returns `None` for it. The glyph is an empty one if there is any, and
+    /// otherwise a simple one.
     fn spare_glyph(&self) -> Option<u16> {
         let font = self.font.font_ref();
         let (loca, glyf) = (font.loca(None).ok()?, font.glyf().ok()?);
