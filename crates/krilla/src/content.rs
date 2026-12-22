@@ -960,11 +960,12 @@ impl ContentBuilder {
         chunk_container: &mut ChunkContainer,
         opacity: NormalizedF32,
         stream: Stream,
+        bbox: Option<Rect>,
     ) {
         let state = ExtGState::new()
             .stroking_alpha(opacity)
             .non_stroking_alpha(opacity);
-        let x_object = XObject::new(stream, true, false, None);
+        let x_object = XObject::new(stream, true, false, bbox);
         self.draw_xobject(sc, chunk_container, x_object, &state);
     }
 

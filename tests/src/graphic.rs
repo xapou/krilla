@@ -1,6 +1,7 @@
-use krilla::geom::{Size, Transform};
+use krilla::geom::{Rect, Size, Transform};
 use krilla::graphic::Graphic;
 use krilla::mask::MaskType;
+use krilla::num::NormalizedF32;
 use krilla::page::Page;
 use krilla_macros::snapshot;
 use krilla_svg::{SurfaceExt, SvgSettings};
@@ -52,4 +53,21 @@ fn graphic_svg(page: &mut Page) {
     surface.pop();
 
     surface.finish()
+}
+
+#[snapshot]
+fn layer_with_bbox(page: &mut Page) {
+    let mut surface = page.surface();
+
+    for (at, opacity) in [(20.0, 0.5), (100.0, 1.0)] {
+        surface.push_transform(&Transform::from_translate(at, 20.0));
+        surface.push_layer(
+            NormalizedF32::new(opacity).unwrap(),
+            Rect::from_xywh(0.0, 0.0, 30.0, 40.0).unwrap(),
+        );
+        surface.set_fill(Some(red_fill(1.0)));
+        surface.draw_path(&rect_to_path(-10.0, 10.0, 50.0, 50.0));
+        surface.pop();
+        surface.pop();
+    }
 }

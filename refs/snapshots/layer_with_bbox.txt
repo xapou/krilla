@@ -1,0 +1,129 @@
+%PDF-1.7
+%AAAA
+
+1 0 obj
+<<
+  /Type /Pages
+  /Count 1
+  /Kids [6 0 R]
+>>
+endobj
+
+2 0 obj
+<<
+  /Type /ExtGState
+  /ca 0.5
+  /CA 0.5
+>>
+endobj
+
+3 0 obj
+<<
+  /Type /ExtGState
+  /ca 1
+  /CA 1
+>>
+endobj
+
+4 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+>>
+endobj
+
+5 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+  /ExtGState <<
+    /g0 2 0 R
+    /g1 3 0 R
+  >>
+  /XObject <<
+    /x0 8 0 R
+  >>
+>>
+endobj
+
+6 0 obj
+<<
+  /Type /Page
+  /Resources 5 0 R
+  /MediaBox [0 0 200 200]
+  /Parent 1 0 R
+  /Contents 7 0 R
+>>
+endobj
+
+7 0 obj
+<<
+  /Length 74
+>>
+stream
+q
+1 0 0 -1 20 180 cm
+/g0 gs
+/x0 Do
+Q
+q
+1 0 0 -1 100 180 cm
+/g1 gs
+/x0 Do
+Q
+endstream
+endobj
+
+8 0 obj
+<<
+  /Length 50
+  /Type /XObject
+  /Subtype /Form
+  /Resources 4 0 R
+  /BBox [0 0 30 40]
+  /Group <<
+    /Type /Group
+    /S /Transparency
+    /I true
+    /CS /DeviceRGB
+  >>
+>>
+stream
+q
+1 0 0 rg
+-10 10 m
+50 10 l
+50 50 l
+-10 50 l
+h
+f
+Q
+endstream
+endobj
+
+9 0 obj
+<<
+  /Type /Catalog
+  /Pages 1 0 R
+>>
+endobj
+
+xref
+0 10
+0000000000 65535 f
+0000000016 00000 n
+0000000080 00000 n
+0000000141 00000 n
+0000000198 00000 n
+0000000260 00000 n
+0000000404 00000 n
+0000000519 00000 n
+0000000646 00000 n
+0000000908 00000 n
+trailer
+<<
+  /Size 10
+  /Root 9 0 R
+  /ID [(hdIdEwhnPH+bvvgyipQzXg==) (hdIdEwhnPH+bvvgyipQzXg==)]
+>>
+startxref
+962
+%%EOF

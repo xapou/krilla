@@ -14,7 +14,7 @@ use crate::content::ContentBuilder;
 use crate::geom::Path;
 #[cfg(any(feature = "raster-images", feature = "pdf"))]
 use crate::geom::Size;
-use crate::geom::{Point, Transform};
+use crate::geom::{Point, Rect, Transform};
 use crate::graphic::Graphic;
 use crate::graphics::blend::BlendMode;
 use crate::graphics::graphics_state::ExtGState;
@@ -519,8 +519,6 @@ impl<'a> Surface<'a> {
     #[cfg(feature = "pdf")]
     /// Embed a single PDF page with the given dimensions.
     pub fn draw_pdf_page(&mut self, pdf: &PdfDocument, size: Size, page_idx: usize) {
-        use crate::geom::Rect;
-
         let obj_ref = self.sc.embed_pdf_page_as_xobject(pdf, page_idx);
         // If the user provided an invalid page index, we will detect this later on anyway, so
         // just use dummy dimensions here.
@@ -571,6 +569,18 @@ impl<'a> Surface<'a> {
             .push(ContentBuilder::new(Transform::identity(), true, self.sc));
     }
 
+    /// Push a new isolated layer that is drawn with the given opacity, also
+    /// when it is one. `bbox` is written as the bounding box of the layer, in
+    /// the coordinate system at the time of the push: what is drawn outside
+    /// of it is not shown.
+    pub fn push_layer(&mut self, opacity: NormalizedF32, bbox: Rect) {
+        self.push_instructions
+            .push(PushInstruction::Layer(opacity, bbox));
+        self.bd
+            .sub_builders
+            .push(ContentBuilder::new(Transform::identity(), true, self.sc));
+    }
+
     /// Pop the last `push` instruction.
     ///
     /// # Panics
@@ -581,10 +591,24 @@ impl<'a> Surface<'a> {
             PushInstruction::Opacity(o) => {
                 if o != NormalizedF32::ONE {
                     let stream = self.bd.sub_builders.pop().unwrap().finish(self.sc);
-                    self.bd
-                        .get_mut()
-                        .draw_opacified(self.sc, self.chunk_container, o, stream);
+                    self.bd.get_mut().draw_opacified(
+                        self.sc,
+                        self.chunk_container,
+                        o,
+                        stream,
+                        None,
+                    );
                 }
+            }
+            PushInstruction::Layer(opacity, bbox) => {
+                let stream = self.bd.sub_builders.pop().unwrap().finish(self.sc);
+                self.bd.get_mut().draw_opacified(
+                    self.sc,
+                    self.chunk_container,
+                    opacity,
+                    stream,
+                    Some(bbox),
+                );
             }
             PushInstruction::ClipPath => self.bd.get_mut().pop_clip_path(),
             PushInstruction::BlendMode => self.bd.get_mut().restore_graphics_state(),
@@ -639,7 +663,7 @@ impl<'a> Surface<'a> {
     pub(crate) fn draw_opacified_stream(&mut self, opacity: NormalizedF32, stream: Stream) {
         self.bd
             .get_mut()
-            .draw_opacified(self.sc, self.chunk_container, opacity, stream)
+            .draw_opacified(self.sc, self.chunk_container, opacity, stream, None)
     }
 
     /// Return the current transformation matrix of the surface.
@@ -738,6 +762,7 @@ impl Builders {
 pub(crate) enum PushInstruction {
     Transform,
     Opacity(NormalizedF32),
+    Layer(NormalizedF32, Rect),
     ClipPath,
     BlendMode,
     Mask(Box<Mask>),
