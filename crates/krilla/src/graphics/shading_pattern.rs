@@ -5,9 +5,9 @@ use pdf_writer::{Finish, Name, Ref};
 
 use crate::chunk_container::ChunkContainer;
 use crate::geom::Transform;
-use crate::graphics::paint::AxialShading;
+use crate::graphics::paint::GivenShading;
 use crate::graphics::shading_function::{
-    serialize_given_axial_shading, GradientProperties, ShadingFunction,
+    serialize_given_shading, GradientProperties, ShadingFunction,
 };
 use crate::resource;
 use crate::resource::Resourceable;
@@ -62,13 +62,13 @@ impl Resourceable for ShadingPattern {
     type Resource = resource::Pattern;
 }
 
-/// The pattern of an [`AxialShading`]: its matrix and its shading, written
+/// The pattern of a [`GivenShading`]: its matrix and its shading, written
 /// with the numbers of the caller.
 #[derive(Debug, Hash, Eq, PartialEq, Clone)]
-pub(crate) struct GivenShadingPattern(Arc<AxialShading>);
+pub(crate) struct GivenShadingPattern(Arc<GivenShading>);
 
 impl GivenShadingPattern {
-    pub fn new(shading: Arc<AxialShading>) -> Self {
+    pub fn new(shading: Arc<GivenShading>) -> Self {
         Self(shading)
     }
 }
@@ -81,18 +81,17 @@ impl Cacheable for GivenShadingPattern {
         root_ref: Ref,
     ) {
         let shading_ref = sc.new_ref();
-        serialize_given_axial_shading(
-            sc,
-            chunk_container,
-            shading_ref,
-            self.0.coords,
-            &self.0.stops,
-        );
+        serialize_given_shading(sc, chunk_container, shading_ref, &self.0);
+        let matrix = match &*self.0 {
+            GivenShading::Axial(shading) => shading.matrix,
+            GivenShading::Radial(shading) => shading.matrix,
+            GivenShading::Function(shading) => shading.matrix,
+        };
 
         let chunk = &mut chunk_container.non_stream.patterns;
         let mut shading_pattern = chunk.shading_pattern(root_ref);
         shading_pattern.pair(Name(b"Shading"), shading_ref);
-        shading_pattern.matrix(self.0.matrix.to_pdf_transform());
+        shading_pattern.matrix(matrix.to_pdf_transform());
 
         shading_pattern.finish();
     }

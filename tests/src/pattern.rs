@@ -210,7 +210,9 @@ mod given {
     use krilla::geom::Transform;
     use krilla::num::NormalizedF32;
     use krilla::page::Page;
-    use krilla::paint::{AxialShading, Fill, PlacedPattern, ShadingStop};
+    use krilla::paint::{
+        AxialShading, Fill, FunctionShading, Paint, PlacedPattern, RadialShading, ShadingStop,
+    };
     use krilla_macros::snapshot;
 
     use crate::{basic_pattern_stream, rect_to_path};
@@ -233,6 +235,39 @@ mod given {
             rule: Default::default(),
         }));
         surface.draw_path(&rect_to_path(20.0, 20.0, 180.0, 180.0));
+    }
+
+    fn fill_with_paint(page: &mut Page, paint: Paint) {
+        let mut surface = page.surface();
+        surface.set_fill(Some(Fill {
+            paint,
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(20.0, 20.0, 180.0, 180.0));
+    }
+
+    #[snapshot]
+    fn pattern_radial_shading_given(page: &mut Page) {
+        let shading = RadialShading {
+            coords: [100.0, 100.0, 0.0, 100.0, 100.0, 80.0],
+            matrix: Transform::from_row(0.75, 0.0, 0.0, -0.375, 0.0, 200.0),
+            stops: vec![
+                stop(0.0, [0.9961, 0.9529, 0.7804]),
+                stop(1.0, [0.851, 0.4667, 0.0235]),
+            ],
+        };
+        fill_with_paint(page, shading.into());
+    }
+
+    #[snapshot]
+    fn pattern_function_shading_given(page: &mut Page) {
+        let shading = FunctionShading {
+            domain: [0.0, 10.0, 0.0, 10.0],
+            matrix: Transform::from_row(20.0, 0.0, 0.0, 20.0, 0.0, 0.0),
+            code: b"{pop dup truncate sub .5 le {1 0 0} {0 0 1} ifelse}".to_vec(),
+        };
+        fill_with_paint(page, shading.into());
     }
 
     // The colors keep the four decimals they are given with.

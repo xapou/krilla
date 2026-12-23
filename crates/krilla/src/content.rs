@@ -417,13 +417,7 @@ impl ContentBuilder {
         // On the page, for the bounding box.
         let glyphs_bbox = || {
             let on_surface = origin.map_or(start, |o| o.on_surface(start));
-            let bbox = get_glyphs_bbox(
-                glyphs,
-                on_surface.x,
-                on_surface.y,
-                font_size,
-                font.clone(),
-            );
+            let bbox = get_glyphs_bbox(glyphs, on_surface.x, on_surface.y, font_size, font.clone());
             origin
                 .and_then(|o| bbox.transform(o.lean()))
                 .unwrap_or(bbox)
@@ -1211,7 +1205,7 @@ impl ContentBuilder {
                 );
                 set_pattern_fn(&mut self.content, color_space);
             }
-            InnerPaint::AxialShading(shading) => {
+            InnerPaint::GivenShading(shading) => {
                 let shading_pattern = GivenShadingPattern::new(shading.clone());
                 let color_space = self.rd_builder.register_resource::<resource::Pattern>(
                     sc.register_resourceable(chunk_container, shading_pattern),

@@ -13,7 +13,9 @@ use crate::geom::{Rect, Transform};
 use crate::graphics::color::luma;
 use crate::graphics::color::rgb;
 use crate::graphics::color::{Color, ColorSpace};
-use crate::graphics::paint::{LinearGradient, RadialGradient, ShadingStop, SweepGradient};
+use crate::graphics::paint::{
+    GivenShading, LinearGradient, RadialGradient, ShadingStop, SweepGradient,
+};
 use crate::graphics::paint::{SpreadMethod, Stop};
 use crate::num::NormalizedF32;
 use crate::resource;
@@ -340,16 +342,78 @@ fn serialize_axial_radial_shading(
     shading.finish();
 }
 
-/// Write an axial shading in sRGB with the numbers it is given: the
-/// coordinates, the offsets of the stops and their color components are
-/// not changed, and no stop is added.
-pub(crate) fn serialize_given_axial_shading(
+/// Write a shading in sRGB with the numbers it is given.
+pub(crate) fn serialize_given_shading(
     sc: &mut SerializeContext,
     chunk_container: &mut ChunkContainer,
     root_ref: Ref,
-    coords: [f32; 4],
-    stops: &[ShadingStop],
+    given: &GivenShading,
 ) {
+    let cs = rgb::color_space(sc.serialize_settings().no_device_cs);
+    let registered_cs = sc.register_colorspace(chunk_container, cs.into());
+
+    let (shading_type, function_ref) = match given {
+        GivenShading::Axial(shading) => (
+            FunctionShadingType::Axial,
+            serialize_given_stops(
+                &shading.stops,
+                &mut chunk_container.non_stream.shading_functions,
+                sc,
+            ),
+        ),
+        GivenShading::Radial(shading) => (
+            FunctionShadingType::Radial,
+            serialize_given_stops(
+                &shading.stops,
+                &mut chunk_container.non_stream.shading_functions,
+                sc,
+            ),
+        ),
+        GivenShading::Function(shading) => {
+            let function_ref = sc.new_ref();
+            let mut stream_chunk = sc.new_chunk();
+            let settings = sc.serialize_settings();
+            let encoded = FilterStreamBuilder::new_from_content_stream(&shading.code, &settings)
+                .finish(&settings);
+            let mut function =
+                stream_chunk.post_script_function(function_ref, encoded.encoded_data());
+            encoded.write_filters(function.deref_mut().deref_mut());
+            function.domain(shading.domain);
+            function.range([0.0, 1.0].repeat(3));
+            function.finish();
+            chunk_container.streams.shading_functions.push(stream_chunk);
+            (FunctionShadingType::Function, function_ref)
+        }
+    };
+
+    let chunk = &mut chunk_container.non_stream.shading_functions;
+    let mut shading = chunk.function_shading(root_ref);
+    shading.shading_type(shading_type);
+    set_colorspace(registered_cs, shading.deref_mut());
+    shading.function(function_ref);
+    match given {
+        GivenShading::Axial(given) => {
+            shading.coords(given.coords);
+            shading.extend([true, true]);
+        }
+        GivenShading::Radial(given) => {
+            shading.coords(given.coords);
+            shading.extend([true, true]);
+        }
+        GivenShading::Function(given) => {
+            shading.domain(given.domain);
+        }
+    }
+    shading.finish();
+}
+
+/// Write the function of the given stops: the offsets and the color
+/// components are not changed, and no stop is added.
+fn serialize_given_stops(
+    stops: &[ShadingStop],
+    chunk: &mut Chunk,
+    sc: &mut SerializeContext,
+) -> Ref {
     // A function needs two stops: one stop is a solid color, none is black.
     let black = ShadingStop {
         offset: 0.0,
@@ -368,11 +432,7 @@ pub(crate) fn serialize_given_axial_shading(
         _ => stops,
     };
 
-    let cs = rgb::color_space(sc.serialize_settings().no_device_cs);
-    let registered_cs = sc.register_colorspace(chunk_container, cs.into());
-    let chunk = &mut chunk_container.non_stream.shading_functions;
-
-    let function_ref = if let [first, second] = stops {
+    if let [first, second] = stops {
         serialize_exponential(first.color.to_vec(), second.color.to_vec(), chunk, sc)
     } else {
         let root_ref = sc.new_ref();
@@ -402,15 +462,7 @@ pub(crate) fn serialize_given_axial_shading(
         stitching_function.finish();
 
         root_ref
-    };
-
-    let mut shading = chunk.function_shading(root_ref);
-    shading.shading_type(FunctionShadingType::Axial);
-    set_colorspace(registered_cs, shading.deref_mut());
-    shading.function(function_ref);
-    shading.coords(coords);
-    shading.extend([true, true]);
-    shading.finish();
+    }
 }
 
 fn select_axial_radial_function(

@@ -267,6 +267,68 @@ impl Hash for AxialShading {
     }
 }
 
+/// A radial shading in sRGB whose numbers are written as they are given,
+/// as those of an [`AxialShading`] are. The shading is extended inside its
+/// first circle and outside its second one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadialShading {
+    /// The two circles in pattern space: `[x0, y0, r0, x1, y1, r1]`.
+    pub coords: [f32; 6],
+    /// The matrix of the pattern, as that of an [`AxialShading`].
+    pub matrix: Transform,
+    /// The color stops of the shading, as those of an [`AxialShading`].
+    pub stops: Vec<ShadingStop>,
+}
+
+impl Eq for RadialShading {}
+
+impl Hash for RadialShading {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for el in &self.coords {
+            el.to_bits().hash(state);
+        }
+        self.matrix.hash(state);
+        self.stops.hash(state);
+    }
+}
+
+/// A shading in sRGB whose color at each point is given by a PostScript
+/// calculator function (a function of type 4), written as it is given.
+///
+/// PDF/A-2 and later forbid PostScript XObjects, not such a function: no
+/// validation error is registered for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionShading {
+    /// The domain of the shading and of the function:
+    /// `[x0, x1, y0, y1]`.
+    pub domain: [f32; 4],
+    /// The matrix of the pattern, as that of an [`AxialShading`].
+    pub matrix: Transform,
+    /// The code of the function, with its braces. It takes `x y` and
+    /// leaves the red, green and blue components.
+    pub code: Vec<u8>,
+}
+
+impl Eq for FunctionShading {}
+
+impl Hash for FunctionShading {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for el in &self.domain {
+            el.to_bits().hash(state);
+        }
+        self.matrix.hash(state);
+        self.code.hash(state);
+    }
+}
+
+/// A shading that is written with the numbers of the caller.
+#[derive(Debug, PartialEq, Eq, Hash, Clone)]
+pub(crate) enum GivenShading {
+    Axial(AxialShading),
+    Radial(RadialShading),
+    Function(FunctionShading),
+}
+
 #[derive(Debug, PartialEq, Eq, Hash, Clone)]
 pub(crate) enum InnerPaint {
     Color(Color),
@@ -275,7 +337,7 @@ pub(crate) enum InnerPaint {
     SweepGradient(SweepGradient),
     Pattern(Arc<Pattern>),
     PlacedPattern(Arc<PlacedPattern>),
-    AxialShading(Arc<AxialShading>),
+    GivenShading(Arc<GivenShading>),
 }
 
 /// A paint.
@@ -354,7 +416,25 @@ impl From<PlacedPattern> for Paint {
 
 impl From<AxialShading> for Paint {
     fn from(value: AxialShading) -> Self {
-        Paint(InnerPaint::AxialShading(Arc::new(value)))
+        Paint(InnerPaint::GivenShading(Arc::new(GivenShading::Axial(
+            value,
+        ))))
+    }
+}
+
+impl From<RadialShading> for Paint {
+    fn from(value: RadialShading) -> Self {
+        Paint(InnerPaint::GivenShading(Arc::new(GivenShading::Radial(
+            value,
+        ))))
+    }
+}
+
+impl From<FunctionShading> for Paint {
+    fn from(value: FunctionShading) -> Self {
+        Paint(InnerPaint::GivenShading(Arc::new(GivenShading::Function(
+            value,
+        ))))
     }
 }
 
