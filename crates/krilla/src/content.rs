@@ -247,10 +247,7 @@ impl ContentBuilder {
         };
 
         let fill_prep = |sb: &mut ContentBuilder, fill: &Fill| {
-            let has_pattern = matches!(
-                fill.paint.0,
-                InnerPaint::Pattern(_) | InnerPaint::PlacedPattern(_)
-            );
+            let has_pattern = matches!(fill.paint.0, InnerPaint::Pattern(_));
             let fill_opacity = fill.opacity;
             sb.expand_bbox(Rect::from_tsp(path.bounds()));
 
@@ -262,10 +259,7 @@ impl ContentBuilder {
         };
 
         let stroke_prep = |sb: &mut ContentBuilder, stroke: &Stroke, stroke_bbox: Rect| {
-            let is_pattern = matches!(
-                stroke.paint.0,
-                InnerPaint::Pattern(_) | InnerPaint::PlacedPattern(_)
-            );
+            let is_pattern = matches!(stroke.paint.0, InnerPaint::Pattern(_));
             let stroke_opacity = stroke.opacity;
             sb.expand_bbox(stroke_bbox);
 
@@ -463,10 +457,7 @@ impl ContentBuilder {
         let set_fill_opacity = |sb: &mut ContentBuilder, fill: &Fill| {
             // PDF viewers don't show patterns with fill/stroke opacities consistently.
             // Because of this, the opacity is accounted for in the pattern itself.
-            if !matches!(
-                &fill.paint.0,
-                &InnerPaint::Pattern(_) | &InnerPaint::PlacedPattern(_)
-            ) {
+            if !matches!(&fill.paint.0, &InnerPaint::Pattern(_)) {
                 sb.set_fill_opacity(fill.opacity);
             }
         };
@@ -474,10 +465,7 @@ impl ContentBuilder {
         let set_stroke_opacity = |sb: &mut ContentBuilder, stroke: &Stroke| {
             // PDF viewers don't show patterns with fill/stroke opacities consistently.
             // Because of this, the opacity is accounted for in the pattern itself.
-            if !matches!(
-                &stroke.paint.0,
-                &InnerPaint::Pattern(_) | &InnerPaint::PlacedPattern(_)
-            ) {
+            if !matches!(&stroke.paint.0, &InnerPaint::Pattern(_)) {
                 // PDF viewers don't show patterns with fill/stroke opacities consistently.
                 // Because of this, the opacity is accounted for in the pattern itself.
                 sb.set_stroke_opacity(stroke.opacity);
@@ -1035,6 +1023,14 @@ impl ContentBuilder {
         )
     }
 
+    /// Write the opacity of what is drawn next, also when it is one.
+    pub(crate) fn write_opacity(&mut self) {
+        let state = ExtGState::new()
+            .stroking_alpha(NormalizedF32::ONE)
+            .non_stroking_alpha(NormalizedF32::ONE);
+        self.graphics_states.combine(&state);
+    }
+
     fn set_fill_opacity(&mut self, alpha: NormalizedF32) {
         if alpha.get() != 1.0 {
             let state = ExtGState::new().non_stroking_alpha(alpha);
@@ -1188,11 +1184,11 @@ impl ContentBuilder {
                 let pat = Arc::unwrap_or_clone(pat.clone());
 
                 // The matrix is the caller's: no transform of the surface
-                // is applied to it.
+                // is applied to it. The opacity is that of the path.
                 let tiling_pattern = TilingPattern::new_placed(
                     pat.stream,
                     pat.matrix,
-                    opacity,
+                    NormalizedF32::ONE,
                     pat.bbox,
                     pat.x_step,
                     pat.y_step,

@@ -169,7 +169,8 @@ impl Hash for Pattern {
 /// transform is combined with the transforms of the surface it is used
 /// on. Here the bounding box, the steps and the matrix are written to the
 /// file exactly as they are given, for callers that need full control over
-/// the numbers of the pattern dictionary.
+/// the numbers of the pattern dictionary. The opacity of the fill or the
+/// stroke is set on the path, not in the cell.
 ///
 /// IMPORTANT: Note that you must only use a pattern in the document that you created it with!
 /// If you use it in a different document, you will end up with an invalid PDF file.

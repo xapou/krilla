@@ -593,6 +593,16 @@ impl<'a> Surface<'a> {
         }
     }
 
+    /// Write the opacity of each graphics object that is drawn next, also
+    /// when it is one.
+    ///
+    /// For the cell of a [`PlacedPattern`](crate::paint::PlacedPattern) that
+    /// is used with an opacity: some viewers start the cell with the opacity
+    /// of the path that it fills, and apply it twice.
+    pub fn write_opacity(&mut self) {
+        self.bd.get_mut().write_opacity();
+    }
+
     /// Push a new isolated layer.
     pub fn push_isolated(&mut self) {
         self.push_instructions.push(PushInstruction::Isolated);

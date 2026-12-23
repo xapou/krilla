@@ -182,7 +182,7 @@ mod tiling {
     use krilla::surface::Surface;
     use krilla_macros::visreg;
 
-    use crate::{basic_pattern_stream, rect_to_path};
+    use crate::{basic_pattern_stream, rect_to_path, red_fill};
 
     #[visreg(all)]
     fn pattern_tiling_basic(surface: &mut Surface) {
@@ -215,7 +215,7 @@ mod given {
     };
     use krilla_macros::snapshot;
 
-    use crate::{basic_pattern_stream, rect_to_path};
+    use crate::{basic_pattern_stream, rect_to_path, red_fill};
 
     fn stop(offset: f32, color: [f32; 3]) -> ShadingStop {
         ShadingStop { offset, color }
@@ -373,6 +373,36 @@ mod given {
     #[snapshot]
     fn pattern_placed_with_opacity(page: &mut Page) {
         fill_with_placed_pattern(page, 0.5);
+    }
+
+    // The cell writes its own opacity, over that of the path.
+    #[snapshot]
+    fn pattern_placed_with_opacity_written(page: &mut Page) {
+        let mut surface = page.surface();
+        let pattern_stream = {
+            let mut stream_builder = surface.stream_builder();
+            let mut cell = stream_builder.surface();
+            cell.write_opacity();
+            cell.set_fill(Some(red_fill(1.0)));
+            cell.draw_path(&rect_to_path(0.0, 0.0, 10.0, 10.0));
+            cell.finish();
+            stream_builder.finish()
+        };
+
+        let pattern = PlacedPattern {
+            stream: pattern_stream,
+            matrix: Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, 200.0),
+            bbox: [0.0, 0.0, 20.0, 20.0],
+            x_step: 20.0,
+            y_step: 20.0,
+        };
+
+        surface.set_fill(Some(Fill {
+            paint: pattern.into(),
+            opacity: NormalizedF32::new(0.5).unwrap(),
+            rule: Default::default(),
+        }));
+        surface.draw_path(&rect_to_path(20.0, 20.0, 180.0, 180.0));
     }
 
     // The steps are not the size of the bounding box.
