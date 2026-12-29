@@ -20,6 +20,7 @@ use crate::graphics::color::{Color, ColorSpace};
 use crate::graphics::graphics_state::{ExtGState, GraphicsStates};
 #[cfg(feature = "raster-images")]
 use crate::graphics::image::Image;
+use crate::graphics::lattice::Lattice;
 use crate::graphics::mask::Mask;
 use crate::graphics::paint::{Fill, FillRule, InnerPaint, LineCap, LineJoin, Paint, Stroke};
 use crate::graphics::shading_function::{
@@ -1016,6 +1017,25 @@ impl ContentBuilder {
                 let sh = sb
                     .rd_builder
                     .register_resource(sc.register_resourceable(chunk_container, shading.clone()));
+                sb.content.shading(sh.to_pdf_name());
+            },
+            sc,
+            chunk_container,
+        )
+    }
+
+    pub(crate) fn draw_lattice(
+        &mut self,
+        lattice: Lattice,
+        sc: &mut SerializeContext,
+        chunk_container: &mut ChunkContainer,
+    ) {
+        self.apply_isolated_op(
+            |sb, _, _| sb.expand_bbox(lattice.bounds()),
+            |sb, sc, chunk_container| {
+                let sh = sb
+                    .rd_builder
+                    .register_resource(sc.register_resourceable(chunk_container, lattice.clone()));
                 sb.content.shading(sh.to_pdf_name());
             },
             sc,

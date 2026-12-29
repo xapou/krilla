@@ -1,0 +1,174 @@
+%PDF-1.7
+%AAAA
+
+1 0 obj
+<<
+  /Type /Pages
+  /Count 1
+  /Kids [7 0 R]
+>>
+endobj
+
+2 0 obj
+<<
+  /Type /ExtGState
+  /SMask 6 0 R
+>>
+endobj
+
+3 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+  /Shading <<
+    /s0 8 0 R
+  >>
+>>
+endobj
+
+4 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+>>
+endobj
+
+5 0 obj
+<<
+  /ProcSet [/PDF /Text /ImageC /ImageB]
+  /ExtGState <<
+    /g0 2 0 R
+  >>
+  /XObject <<
+    /x0 11 0 R
+  >>
+>>
+endobj
+
+6 0 obj
+<<
+  /Type /Mask
+  /S /Luminosity
+  /G 10 0 R
+>>
+endobj
+
+7 0 obj
+<<
+  /Type /Page
+  /Resources 5 0 R
+  /MediaBox [0 0 200 200]
+  /Parent 1 0 R
+  /Contents 9 0 R
+>>
+endobj
+
+8 0 obj
+<<
+  /Length 85
+  /Filter [/ASCIIHexDecode /FlateDecode]
+  /DecodeParms [null <<
+    /Predictor 12
+    /Columns 20
+  >>]
+  /ShadingType 5
+  /ColorSpace /DeviceGray
+  /BitsPerCoordinate 16
+  /BitsPerComponent 8
+  /VerticesPerRow 4
+  /Decode [20 180 20 180 0 1]
+>>
+stream
+789C3DCAB10D0000080241E244AEE8848E84620C14577C0868299A0B457C49D028DEA3
+590603683C0EFB
+endstream
+endobj
+
+9 0 obj
+<<
+  /Length 35
+>>
+stream
+q
+1 0 0 -1 0 200 cm
+/g0 gs
+/x0 Do
+Q
+endstream
+endobj
+
+10 0 obj
+<<
+  /Length 10
+  /Type /XObject
+  /Subtype /Form
+  /Resources 3 0 R
+  /BBox [20 20 180 180]
+  /Group <<
+    /Type /Group
+    /S /Transparency
+    /CS /DeviceRGB
+  >>
+>>
+stream
+q
+/s0 sh
+Q
+endstream
+endobj
+
+11 0 obj
+<<
+  /Length 60
+  /Type /XObject
+  /Subtype /Form
+  /Resources 4 0 R
+  /BBox [10 10 190 190]
+  /Group <<
+    /Type /Group
+    /S /Transparency
+    /CS /DeviceRGB
+  >>
+>>
+stream
+q
+0 0 0.5019608 rg
+10 10 m
+190 10 l
+190 190 l
+10 190 l
+h
+f
+Q
+endstream
+endobj
+
+12 0 obj
+<<
+  /Type /Catalog
+  /Pages 1 0 R
+>>
+endobj
+
+xref
+0 13
+0000000000 65535 f
+0000000016 00000 n
+0000000080 00000 n
+0000000136 00000 n
+0000000231 00000 n
+0000000293 00000 n
+0000000424 00000 n
+0000000489 00000 n
+0000000604 00000 n
+0000000986 00000 n
+0000001074 00000 n
+0000001289 00000 n
+0000001554 00000 n
+trailer
+<<
+  /Size 13
+  /Root 12 0 R
+  /ID [(wE88YB3QZ4QGrGU4xsrMpA==) (wE88YB3QZ4QGrGU4xsrMpA==)]
+>>
+startxref
+1609
+%%EOF

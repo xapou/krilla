@@ -20,6 +20,7 @@ use crate::graphics::blend::BlendMode;
 use crate::graphics::graphics_state::ExtGState;
 #[cfg(feature = "raster-images")]
 use crate::graphics::image::Image;
+use crate::graphics::lattice::Lattice;
 use crate::graphics::mask::Mask;
 use crate::graphics::paint::{Fill, FillRule, Stroke};
 use crate::graphics::shading_function::ShadingFunction;
@@ -688,6 +689,13 @@ impl<'a> Surface<'a> {
             graphic.x_object,
             &ExtGState::new(),
         )
+    }
+
+    /// Draw a lattice of grays.
+    pub fn draw_lattice(&mut self, lattice: Lattice) {
+        self.bd
+            .get_mut()
+            .draw_lattice(lattice, self.sc, self.chunk_container);
     }
 
     pub(crate) fn draw_shading(&mut self, shading: &ShadingFunction) {
