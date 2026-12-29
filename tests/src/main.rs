@@ -49,6 +49,7 @@ mod embed;
 mod font;
 mod graphic;
 mod image;
+mod lattice;
 mod mask;
 mod metadata;
 mod outline;

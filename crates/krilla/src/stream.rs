@@ -318,6 +318,14 @@ impl FilterStream<'_> {
         &self.content
     }
 
+    pub(crate) fn filter_count(&self) -> usize {
+        match &self.filters {
+            StreamFilters::None => 0,
+            StreamFilters::Single(_) => 1,
+            StreamFilters::Multiple(filters) => filters.len(),
+        }
+    }
+
     pub(crate) fn write_filters<'b, T>(&self, mut dict: T)
     where
         T: DerefMut<Target = Dict<'b>>,
