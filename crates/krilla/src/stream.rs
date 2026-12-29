@@ -29,6 +29,7 @@ use std::cell::RefCell;
 use std::ops::DerefMut;
 
 use flate2::{Compress, Compression, FlushCompress, Status};
+use miniz_oxide::deflate::compress_to_vec_zlib;
 use pdf_writer::{Array, Dict, Name};
 
 use crate::chunk_container::ChunkContainer;
@@ -362,51 +363,64 @@ thread_local! {
 }
 
 pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
-    COMPRESSOR.with_borrow_mut(|compressor| deflate_with(compressor, data))
+    COMPRESSOR.with_borrow_mut(|compressor| {
+        compressor.reset();
+        // The bytes can depend on the space the compressor is given, so its size
+        // is one of the data alone.
+        let mut output = Vec::with_capacity(data.len() / 2 + 64);
+        loop {
+            let rest = &data[compressor.total_in() as usize..];
+            // zlib-rs reads no more than this in a call, and would end the stream there.
+            let flush = if rest.len() > u32::MAX as usize {
+                FlushCompress::None
+            } else {
+                FlushCompress::Finish
+            };
+            let status = compressor.compress_vec(rest, &mut output, flush).unwrap();
+            if status == Status::StreamEnd {
+                // Images are kept until the document is finished, and can deflate
+                // to a thousandth of their size.
+                output.shrink_to_fit();
+                return output;
+            }
+            output.reserve(output.capacity().max(64));
+        }
+    })
 }
 
 /// Deflate the samples of an image.
 ///
-/// Below level 9, zlib-rs finds no repetition of three bytes, which is a pixel in color.
-/// An image of a few colors in no order, a dithered one for example, is then almost twice
-/// as large. Level 9 is slow, so it is only used where a part of the image shows that it
-/// makes a difference.
+/// zlib-rs finds no repetition of three bytes, which is a pixel in color, but at its
+/// level 9, whose time has no useful bound. An image of a few colors in no order, a
+/// dithered one for example, is then much larger than with miniz_oxide. That one is
+/// several times slower, so it is only used where parts of the image show that it makes
+/// a difference.
 pub(crate) fn deflate_samples(data: &[u8]) -> Vec<u8> {
-    const PART: usize = 1 << 16;
+    const PARTS: usize = 8;
+    const PART: usize = 1 << 13;
+    const MINIZ_LEVEL: u8 = 6;
 
     let encoded = deflate_encode(data);
-    if encoded.len() <= data.len() / 2 {
+    if encoded.len() <= data.len() / 8 {
         return encoded;
     }
 
-    let middle = &data[data.len() / 2..];
-    let part = &middle[..middle.len().min(PART)];
-    let mut best = Compress::new(Compression::best(), true);
-    if deflate_with(&mut best, part).len() > deflate_encode(part).len() / 4 * 3 {
+    let parts: Vec<u8> = if data.len() <= PARTS * PART {
+        data.to_vec()
+    } else {
+        let step = (data.len() - PART) / (PARTS - 1);
+        (0..PARTS)
+            .flat_map(|i| &data[i * step..][..PART])
+            .copied()
+            .collect()
+    };
+    if compress_to_vec_zlib(&parts, MINIZ_LEVEL).len() > deflate_encode(&parts).len() / 8 * 7 {
         return encoded;
     }
     drop(encoded);
-    deflate_with(&mut best, data)
-}
-
-fn deflate_with(compressor: &mut Compress, data: &[u8]) -> Vec<u8> {
-    compressor.reset();
-    // The bytes can depend on the space the compressor is given, so its size
-    // is one of the data alone.
-    let mut output = Vec::with_capacity(data.len() / 2 + 64);
-    loop {
-        let read = compressor.total_in() as usize;
-        let status = compressor
-            .compress_vec(&data[read..], &mut output, FlushCompress::Finish)
-            .unwrap();
-        if status == Status::StreamEnd {
-            // Images are kept until the document is finished, and can deflate
-            // to a thousandth of their size.
-            output.shrink_to_fit();
-            return output;
-        }
-        output.reserve(output.capacity().max(64));
-    }
+    let mut encoded = compress_to_vec_zlib(data, MINIZ_LEVEL);
+    encoded.shrink_to_fit();
+    encoded
 }
 
 fn hex_encode(data: &[u8]) -> Vec<u8> {
@@ -451,7 +465,11 @@ mod deflate_tests {
             .collect();
         assert!(deflate_encode(&pixels).len() > pixels.len() * 3 / 4);
         assert!(deflate_samples(&pixels).len() < pixels.len() * 11 / 20);
-        // Those that level 9 gains nothing on stay as they are.
+        // Also where most of the image is of one color, its middle too.
+        let mut figure = vec![255; pixels.len() * 3];
+        figure[..pixels.len()].copy_from_slice(&pixels);
+        assert!(deflate_samples(&figure).len() < pixels.len() * 11 / 20);
+        // Those that miniz_oxide gains nothing on stay as they are.
         let noise = noise(400_000);
         assert_eq!(deflate_samples(&noise), deflate_encode(&noise));
         assert_eq!(deflate_samples(b""), deflate_encode(b""));
