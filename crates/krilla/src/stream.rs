@@ -356,6 +356,8 @@ thread_local! {
 pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
     COMPRESSOR.with_borrow_mut(|compressor| {
         compressor.reset();
+        // The bytes can depend on the space the compressor is given, so its size
+        // is one of the data alone.
         let mut output = Vec::with_capacity(data.len() / 2 + 64);
         loop {
             let read = compressor.total_in() as usize;
@@ -363,6 +365,9 @@ pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
                 .compress_vec(&data[read..], &mut output, FlushCompress::Finish)
                 .unwrap();
             if status == Status::StreamEnd {
+                // Images are kept until the document is finished, and can deflate
+                // to a thousandth of their size.
+                output.shrink_to_fit();
                 return output;
             }
             output.reserve(output.capacity().max(64));
@@ -406,6 +411,8 @@ mod deflate_tests {
         .take(200_000)
         .collect();
         assert!(deflate_encode(&noise).len() > noise.len());
+        let flat = deflate_encode(&vec![255; 1 << 20]);
+        assert!(flat.capacity() < 4096);
         let contents = [&b""[..], b"q", &text, &noise];
         let fresh = contents.map(|content| {
             let content = content.to_vec();
