@@ -362,25 +362,51 @@ thread_local! {
 }
 
 pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
-    COMPRESSOR.with_borrow_mut(|compressor| {
-        compressor.reset();
-        // The bytes can depend on the space the compressor is given, so its size
-        // is one of the data alone.
-        let mut output = Vec::with_capacity(data.len() / 2 + 64);
-        loop {
-            let read = compressor.total_in() as usize;
-            let status = compressor
-                .compress_vec(&data[read..], &mut output, FlushCompress::Finish)
-                .unwrap();
-            if status == Status::StreamEnd {
-                // Images are kept until the document is finished, and can deflate
-                // to a thousandth of their size.
-                output.shrink_to_fit();
-                return output;
-            }
-            output.reserve(output.capacity().max(64));
+    COMPRESSOR.with_borrow_mut(|compressor| deflate_with(compressor, data))
+}
+
+/// Deflate the samples of an image.
+///
+/// Below level 9, zlib-rs finds no repetition of three bytes, which is a pixel in color.
+/// An image of a few colors in no order, a dithered one for example, is then almost twice
+/// as large. Level 9 is slow, so it is only used where a part of the image shows that it
+/// makes a difference.
+pub(crate) fn deflate_samples(data: &[u8]) -> Vec<u8> {
+    const PART: usize = 1 << 16;
+
+    let encoded = deflate_encode(data);
+    if encoded.len() <= data.len() / 2 {
+        return encoded;
+    }
+
+    let middle = &data[data.len() / 2..];
+    let part = &middle[..middle.len().min(PART)];
+    let mut best = Compress::new(Compression::best(), true);
+    if deflate_with(&mut best, part).len() > deflate_encode(part).len() / 4 * 3 {
+        return encoded;
+    }
+    drop(encoded);
+    deflate_with(&mut best, data)
+}
+
+fn deflate_with(compressor: &mut Compress, data: &[u8]) -> Vec<u8> {
+    compressor.reset();
+    // The bytes can depend on the space the compressor is given, so its size
+    // is one of the data alone.
+    let mut output = Vec::with_capacity(data.len() / 2 + 64);
+    loop {
+        let read = compressor.total_in() as usize;
+        let status = compressor
+            .compress_vec(&data[read..], &mut output, FlushCompress::Finish)
+            .unwrap();
+        if status == Status::StreamEnd {
+            // Images are kept until the document is finished, and can deflate
+            // to a thousandth of their size.
+            output.shrink_to_fit();
+            return output;
         }
-    })
+        output.reserve(output.capacity().max(64));
+    }
 }
 
 fn hex_encode(data: &[u8]) -> Vec<u8> {
@@ -403,21 +429,39 @@ fn hex_encode(data: &[u8]) -> Vec<u8> {
 mod deflate_tests {
     use std::io::Read;
 
-    use super::deflate_encode;
+    use super::{deflate_encode, deflate_samples};
 
-    #[test]
-    fn a_stream_is_deflated_the_same_whatever_came_before() {
-        let text = b"0 0 m 10 20 30 40 50 60 c f\n".repeat(5000);
-        // Bytes nothing shortens: more is written than was read.
+    fn noise(len: usize) -> Vec<u8> {
         let mut state = 1u32;
-        let noise: Vec<u8> = std::iter::repeat_with(|| {
+        std::iter::repeat_with(|| {
             state ^= state << 13;
             state ^= state >> 17;
             state ^= state << 5;
             state as u8
         })
-        .take(200_000)
-        .collect();
+        .take(len)
+        .collect()
+    }
+
+    #[test]
+    fn pixels_of_a_few_colors_in_no_order_are_deflated_as_pixels() {
+        let pixels: Vec<u8> = noise(400_000)
+            .iter()
+            .flat_map(|i| [*i, i.wrapping_mul(7), i.wrapping_mul(29)])
+            .collect();
+        assert!(deflate_encode(&pixels).len() > pixels.len() * 3 / 4);
+        assert!(deflate_samples(&pixels).len() < pixels.len() * 11 / 20);
+        // Those that level 9 gains nothing on stay as they are.
+        let noise = noise(400_000);
+        assert_eq!(deflate_samples(&noise), deflate_encode(&noise));
+        assert_eq!(deflate_samples(b""), deflate_encode(b""));
+    }
+
+    #[test]
+    fn a_stream_is_deflated_the_same_whatever_came_before() {
+        let text = b"0 0 m 10 20 30 40 50 60 c f\n".repeat(5000);
+        // Bytes nothing shortens: more is written than was read.
+        let noise = noise(200_000);
         assert!(deflate_encode(&noise).len() > noise.len());
         let flat = deflate_encode(&vec![255; 1 << 20]);
         assert!(flat.capacity() < 4096);
