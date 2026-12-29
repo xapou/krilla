@@ -25,10 +25,10 @@
 //! [`Mask`]: crate::graphics::mask::Mask
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::ops::DerefMut;
 
-use flate2::write::ZlibEncoder;
-use flate2::Compression;
+use flate2::{Compress, Compression, FlushCompress, Status};
 use pdf_writer::{Array, Dict, Name};
 
 use crate::chunk_container::ChunkContainer;
@@ -342,13 +342,32 @@ fn deflate_encode_memoized(data: &[u8]) -> Vec<u8> {
     deflate_encode(data)
 }
 
-pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
-    use std::io::Write;
+/// What zlib-rs makes of the streams of a PDF at this level is within a few
+/// percent of what miniz_oxide makes of them at level 6, in half the time.
+const COMPRESSION_LEVEL: u32 = 5;
 
-    const COMPRESSION_LEVEL: u8 = 6;
-    let mut e = ZlibEncoder::new(Vec::new(), Compression::new(COMPRESSION_LEVEL as u32));
-    e.write_all(data).unwrap();
-    e.finish().unwrap()
+thread_local! {
+    /// Kept from one stream to the next: a document can have a small stream for
+    /// each of its glyphs, and a compressor is a few hundred KB to allocate.
+    static COMPRESSOR: RefCell<Compress> =
+        RefCell::new(Compress::new(Compression::new(COMPRESSION_LEVEL), true));
+}
+
+pub(crate) fn deflate_encode(data: &[u8]) -> Vec<u8> {
+    COMPRESSOR.with_borrow_mut(|compressor| {
+        compressor.reset();
+        let mut output = Vec::with_capacity(data.len() / 2 + 64);
+        loop {
+            let read = compressor.total_in() as usize;
+            let status = compressor
+                .compress_vec(&data[read..], &mut output, FlushCompress::Finish)
+                .unwrap();
+            if status == Status::StreamEnd {
+                return output;
+            }
+            output.reserve(output.capacity().max(64));
+        }
+    })
 }
 
 fn hex_encode(data: &[u8]) -> Vec<u8> {
@@ -365,4 +384,47 @@ fn hex_encode(data: &[u8]) -> Vec<u8> {
         }
     }
     output.into_bytes()
+}
+
+#[cfg(test)]
+mod deflate_tests {
+    use std::io::Read;
+
+    use super::deflate_encode;
+
+    #[test]
+    fn a_stream_is_deflated_the_same_whatever_came_before() {
+        let text = b"0 0 m 10 20 30 40 50 60 c f\n".repeat(5000);
+        // Bytes nothing shortens: more is written than was read.
+        let mut state = 1u32;
+        let noise: Vec<u8> = std::iter::repeat_with(|| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .take(200_000)
+        .collect();
+        assert!(deflate_encode(&noise).len() > noise.len());
+        let contents = [&b""[..], b"q", &text, &noise];
+        let fresh = contents.map(|content| {
+            let content = content.to_vec();
+            std::thread::spawn(move || deflate_encode(&content))
+                .join()
+                .unwrap()
+        });
+        for (content, fresh) in contents
+            .iter()
+            .zip(&fresh)
+            .chain(contents.iter().zip(&fresh).rev())
+        {
+            let encoded = deflate_encode(content);
+            assert_eq!(&encoded, fresh);
+            let mut decoded = Vec::new();
+            flate2::read::ZlibDecoder::new(&encoded[..])
+                .read_to_end(&mut decoded)
+                .unwrap();
+            assert_eq!(&decoded, content);
+        }
+    }
 }
