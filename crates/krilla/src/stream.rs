@@ -405,22 +405,31 @@ pub(crate) fn deflate_samples(data: &[u8]) -> Vec<u8> {
         return encoded;
     }
 
-    let parts: Vec<u8> = if data.len() <= PARTS * PART {
-        data.to_vec()
-    } else {
-        let step = (data.len() - PART) / (PARTS - 1);
-        (0..PARTS)
-            .flat_map(|i| &data[i * step..][..PART])
-            .copied()
-            .collect()
+    let deflate_with_miniz = |data: &[u8]| {
+        let mut encoded = compress_to_vec_zlib(data, MINIZ_LEVEL);
+        encoded.shrink_to_fit();
+        encoded
     };
-    if compress_to_vec_zlib(&parts, MINIZ_LEVEL).len() > deflate_encode(&parts).len() / 8 * 7 {
+    let is_worth = |miniz: &[u8], zlib: &[u8]| miniz.len() <= zlib.len() / 8 * 7;
+
+    if data.len() <= PARTS * PART {
+        let other = deflate_with_miniz(data);
+        return if is_worth(&other, &encoded) {
+            other
+        } else {
+            encoded
+        };
+    }
+    let step = (data.len() - PART) / (PARTS - 1);
+    let parts: Vec<u8> = (0..PARTS)
+        .flat_map(|i| &data[i * step..][..PART])
+        .copied()
+        .collect();
+    if !is_worth(&deflate_with_miniz(&parts), &deflate_encode(&parts)) {
         return encoded;
     }
     drop(encoded);
-    let mut encoded = compress_to_vec_zlib(data, MINIZ_LEVEL);
-    encoded.shrink_to_fit();
-    encoded
+    deflate_with_miniz(data)
 }
 
 fn hex_encode(data: &[u8]) -> Vec<u8> {
@@ -469,6 +478,9 @@ mod deflate_tests {
         let mut figure = vec![255; pixels.len() * 3];
         figure[..pixels.len()].copy_from_slice(&pixels);
         assert!(deflate_samples(&figure).len() < pixels.len() * 11 / 20);
+        // Also in an image smaller than the parts.
+        let icon = &pixels[..60_000];
+        assert!(deflate_samples(icon).len() < deflate_encode(icon).len() / 8 * 7);
         // Those that miniz_oxide gains nothing on stay as they are.
         let noise = noise(400_000);
         assert_eq!(deflate_samples(&noise), deflate_encode(&noise));
