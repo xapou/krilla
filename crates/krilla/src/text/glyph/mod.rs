@@ -64,6 +64,10 @@ pub(crate) fn draw_color_glyph(
 }
 
 pub(crate) fn should_outline(font: &Font, glyph: GlyphId) -> bool {
+    if !font.has_color_tables() {
+        return font.font_info().can_be_cid_font();
+    }
+
     let has_svg = svg::has_svg_data(font, glyph);
     let has_colr = colr::has_colr_data(font, glyph);
     #[cfg(feature = "raster-images")]

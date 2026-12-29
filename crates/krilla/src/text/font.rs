@@ -155,9 +155,17 @@ impl Font {
             },
         );
 
+        let has_color_tables = [b"SVG ", b"COLR", b"sbix", b"CBDT", b"EBDT"]
+            .iter()
+            .any(|tag| {
+                let font_ref = &font_ref_yoke.get().font_ref;
+                font_ref.table_data(skrifa::Tag::new(tag)).is_some()
+            });
+
         Some(Font(Arc::new(Prehashed::new(Repr {
             font_data: data,
             font_ref_yoke,
+            has_color_tables,
             font_info,
             type3_shape_glyphs,
             outlines,
@@ -171,6 +179,10 @@ impl Font {
     /// Return the index of the font.
     pub(crate) fn index(&self) -> u32 {
         self.font_info().index
+    }
+
+    pub(crate) fn has_color_tables(&self) -> bool {
+        self.0.has_color_tables
     }
 
     pub(crate) fn font_info(&self) -> Arc<FontInfo> {
@@ -343,6 +355,9 @@ struct Repr {
     outlines: Option<Outlines>,
     font_data: Data,
     font_ref_yoke: Yoke<FontRefYoke<'static>, Box<YokeData>>,
+    // Whether the font has a table that glyphs in color or bitmap glyphs come from. Kept
+    // because it is asked for each glyph that is drawn.
+    has_color_tables: bool,
 }
 
 impl Hash for Repr {
