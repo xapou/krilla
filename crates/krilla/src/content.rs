@@ -63,6 +63,8 @@ pub(crate) struct ContentBuilder {
     /// See `Surface::set_text_origin`.
     text_origin: Option<TextOrigin>,
     pub(crate) active_marked_content: bool,
+    /// The `StructParents` key of a form XObject, once it has marked content.
+    pub(crate) struct_parent: Option<i32>,
 }
 
 /// Stores either a device-specific color space,
@@ -92,6 +94,7 @@ impl ContentBuilder {
             text_position: None,
             text_origin: None,
             active_marked_content: false,
+            struct_parent: None,
         }
     }
 
@@ -108,14 +111,16 @@ impl ContentBuilder {
         let buf = self.content.finish();
         sc.register_limits(buf.limits());
 
-        Stream::new(
+        let mut stream = Stream::new(
             buf.to_vec(),
             self.bbox
                 .unwrap_or(Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()),
             self.validation_errors.into_iter().collect(),
             self.rd_builder.finish(),
             self.uses_mask,
-        )
+        );
+        stream.struct_parent = self.struct_parent;
+        stream
     }
 
     fn start_marked_content_prelude(&mut self) {

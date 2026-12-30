@@ -56,6 +56,8 @@ pub struct Stream {
     pub(crate) validation_errors: Vec<ValidationError>,
     pub(crate) resource_dictionary: ResourceDictionary,
     pub(crate) uses_mask: bool,
+    /// The `StructParents` key of a stream with marked content of its own.
+    pub(crate) struct_parent: Option<i32>,
 }
 
 impl Stream {
@@ -72,6 +74,7 @@ impl Stream {
             validation_errors,
             resource_dictionary,
             uses_mask,
+            struct_parent: None,
         }
     }
 
@@ -86,6 +89,7 @@ impl Stream {
             validation_errors: vec![],
             resource_dictionary: ResourceDictionaryBuilder::new().finish(),
             uses_mask: false,
+            struct_parent: None,
         }
     }
 }

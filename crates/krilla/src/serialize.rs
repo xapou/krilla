@@ -24,7 +24,9 @@ use crate::graphics::separation::SeparationColorSpace;
 use crate::interactive::destination::{NamedDestination, XyzDestination};
 use crate::interchange::embed::EmbeddedFile;
 use crate::interchange::outline::Outline;
-use crate::interchange::tagging::{AnnotationIdentifier, PageTagIdentifier, TagTree};
+use crate::interchange::tagging::{
+    AnnotationIdentifier, FormTagIdentifier, PageTagIdentifier, TagTree,
+};
 use crate::page::{InternalPage, PageLabel, PageLabelContainer};
 #[cfg(feature = "pdf")]
 use crate::pdf::{PdfDocument, PdfSerializerContext};
@@ -222,6 +224,15 @@ enum StructParentElement {
     /// The index of the page where the annotation is present, as well as the index of the
     /// annotation within that one page.
     Annotation(AnnotationIdentifier),
+    /// A form XObject with marked content of its own.
+    Form {
+        /// The index of the page the form is drawn on.
+        page_index: usize,
+        /// The number of marked content IDs in the form.
+        num_mcids: i32,
+        /// Known once the form is written.
+        form_ref: Option<Ref>,
+    },
 }
 
 #[derive(Debug)]
@@ -530,6 +541,50 @@ impl SerializeContext {
         }
     }
 
+    /// Register a form XObject in the parent tree, before its first marked content.
+    pub(crate) fn register_form_struct_parent(&mut self, page_index: usize) -> i32 {
+        let id = self.global_objects.struct_parents.len();
+        self.global_objects
+            .struct_parents
+            .push(StructParentElement::Form {
+                page_index,
+                num_mcids: 0,
+                form_ref: None,
+            });
+        i32::try_from(id).unwrap()
+    }
+
+    /// The next marked content ID of a form.
+    pub(crate) fn bump_form_mcid(&mut self, struct_parent: i32) -> i32 {
+        match &mut self.global_objects.struct_parents[struct_parent as usize] {
+            StructParentElement::Form { num_mcids, .. } => {
+                let mcid = *num_mcids;
+                *num_mcids = mcid.checked_add(1).unwrap();
+                mcid
+            }
+            _ => unreachable!("not the key of a form"),
+        }
+    }
+
+    /// # Panics
+    /// Panics if the form was never drawn.
+    pub(crate) fn form_ref(&self, struct_parent: i32) -> Ref {
+        match self.global_objects.struct_parents[struct_parent as usize] {
+            StructParentElement::Form {
+                form_ref: Some(form_ref),
+                ..
+            } => form_ref,
+            _ => panic!("tag tree contains identifier from a form that was not drawn"),
+        }
+    }
+
+    pub(crate) fn set_form_ref(&mut self, struct_parent: i32, ref_: Ref) {
+        match &mut self.global_objects.struct_parents[struct_parent as usize] {
+            StructParentElement::Form { form_ref, .. } => *form_ref = Some(ref_),
+            _ => unreachable!("not the key of a form"),
+        }
+    }
+
     /// Register the struct parent integer in the parent tree.
     /// The annotation parent must be later set using [`Self::set_annotation_parent`].
     pub(crate) fn register_annotation_parent(&mut self, ai: AnnotationIdentifier) -> Option<i32> {
@@ -808,7 +863,6 @@ impl SerializeContext {
 
     fn serialize_tag_tree(&mut self, chunk_container: &mut ChunkContainer) -> KrillaResult<()> {
         let tag_tree = self.global_objects.tag_tree.take();
-        let struct_parents = self.global_objects.struct_parents.take();
         if let Some(root) = &tag_tree {
             let mut parent_tree_map = HashMap::new();
             let mut id_tree_map = BTreeMap::new();
@@ -822,6 +876,7 @@ impl SerializeContext {
             )?;
 
             root.validate(&id_tree_map)?;
+            let struct_parents = self.global_objects.struct_parents.take();
 
             let mut chunk = self.new_chunk();
             let mut tree = chunk
@@ -875,6 +930,34 @@ impl SerializeContext {
 
                 for (index, struct_parent) in struct_parents.iter().enumerate() {
                     match *struct_parent {
+                        StructParentElement::Form {
+                            page_index,
+                            num_mcids,
+                            ..
+                        } => {
+                            let mut list_chunk = self.new_chunk();
+                            let list_ref = self.new_ref();
+
+                            let mut refs = list_chunk.indirect(list_ref).array();
+
+                            for mcid in 0..num_mcids {
+                                let rci = FormTagIdentifier {
+                                    page_index,
+                                    struct_parent: index as i32,
+                                    mcid,
+                                };
+                                refs.item(parent_tree_map.get(&rci.into()).unwrap_or_else(|| {
+                                    panic!(
+                                        "form tag identifier {rci:?} doesn't appear in the tag tree"
+                                    )
+                                }));
+                            }
+
+                            refs.finish();
+
+                            sub_chunks.push(list_chunk);
+                            tree_nums.insert(index as i32, list_ref);
+                        }
                         StructParentElement::Page(page_index, num_mcids) => {
                             let mut list_chunk = self.new_chunk();
                             let list_ref = self.new_ref();

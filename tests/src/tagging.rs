@@ -5,6 +5,7 @@ use krilla::annotation::{LinkAnnotation, Target};
 use krilla::error::KrillaError;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::metadata::Metadata;
+use krilla::num::NormalizedF32;
 use krilla::outline::Outline;
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, Stroke};
@@ -125,6 +126,43 @@ fn tagging_simple(document: &mut Document) {
 #[snapshot(document)]
 fn tagging_simple_with_link(document: &mut Document) {
     tagging_simple_with_link_impl(document);
+}
+
+/// The content of a form has IDs of its own, which the tag tree and the parent
+/// tree reach through the form.
+#[snapshot(document)]
+fn tagging_in_forms(document: &mut Document) {
+    let mut page = document.start_page_with(PageSettings::from_wh(200.0, 200.0).unwrap());
+    let mut surface = page.surface();
+    let mut ids = Vec::new();
+    let mut say = |surface: &mut Surface<'_>, y: f32, text: &str| {
+        ids.push(surface.start_tagged(ContentTag::Span(SpanTag::empty())));
+        surface.fill_text_(y, text);
+        surface.end_tagged();
+    };
+    let half = NormalizedF32::new(0.5).unwrap();
+
+    say(&mut surface, 25.0, "page");
+    surface.push_opacity(half);
+    say(&mut surface, 50.0, "form");
+    surface.push_isolated();
+    say(&mut surface, 75.0, "inner form");
+    surface.pop();
+    say(&mut surface, 100.0, "form again");
+    surface.pop();
+    // The same drawing is another content.
+    surface.push_opacity(half);
+    say(&mut surface, 50.0, "form");
+    surface.pop();
+    say(&mut surface, 125.0, "page again");
+
+    surface.finish();
+    page.finish();
+
+    let ids = ids.into_iter().map(Node::from).collect();
+    let mut tag_tree = TagTree::new();
+    tag_tree.push(TagGroup::with_children(Tag::P, ids));
+    document.set_tag_tree(tag_tree);
 }
 
 #[snapshot(document, settings_12)]

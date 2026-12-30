@@ -86,6 +86,13 @@ impl Output for Node {
                     pi.page_index, pi.mcid
                 )
             }
+            Node::Leaf(Identifier(IdentifierInner::Real(IdentifierType::FormIdentifier(fi)))) => {
+                writeln!(
+                    f,
+                    "{indent}- Content: page={} form={} mcid={}",
+                    fi.page_index, fi.struct_parent, fi.mcid
+                )
+            }
             Node::Leaf(Identifier(IdentifierInner::Real(
                 IdentifierType::AnnotationIdentifier(ai),
             ))) => {

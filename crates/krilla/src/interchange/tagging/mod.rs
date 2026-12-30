@@ -486,6 +486,28 @@ impl From<AnnotationIdentifier> for Identifier {
     }
 }
 
+/// Marked content in a form XObject, which has content IDs of its own.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub(crate) struct FormTagIdentifier {
+    /// The page the form is drawn on.
+    pub(crate) page_index: usize,
+    /// The `StructParents` key of the form, which no other form has.
+    pub(crate) struct_parent: i32,
+    pub(crate) mcid: i32,
+}
+
+impl From<FormTagIdentifier> for IdentifierType {
+    fn from(value: FormTagIdentifier) -> Self {
+        IdentifierType::FormIdentifier(value)
+    }
+}
+
+impl From<FormTagIdentifier> for Identifier {
+    fn from(value: FormTagIdentifier) -> Self {
+        Identifier(IdentifierInner::Real(value.into()))
+    }
+}
+
 impl AnnotationIdentifier {
     pub fn new(page_index: usize, annot_index: usize) -> Self {
         Self {
@@ -499,6 +521,7 @@ impl AnnotationIdentifier {
 pub(crate) enum IdentifierType {
     PageIdentifier(PageTagIdentifier),
     AnnotationIdentifier(AnnotationIdentifier),
+    FormIdentifier(FormTagIdentifier),
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -1267,6 +1290,20 @@ fn serialize_children(
                             .marked_content_id(pi.mcid)
                             .page(page_ref);
                     }
+                }
+                IdentifierType::FormIdentifier(fi) => {
+                    let page_ref = sc.page_infos()[fi.page_index].ref_();
+                    let form_ref = sc.form_ref(fi.struct_parent);
+
+                    if parent_tree_map.insert(fi.into(), parent_ref).is_some() {
+                        panic!("the identifier {fi:?} appears twice in the tag tree");
+                    }
+
+                    struct_children
+                        .marked_content_ref()
+                        .page(page_ref)
+                        .stream(form_ref)
+                        .marked_content_id(fi.mcid);
                 }
                 IdentifierType::AnnotationIdentifier(ai) => {
                     let Some(page_info) = sc.page_infos_mut().get_mut(ai.page_index) else {

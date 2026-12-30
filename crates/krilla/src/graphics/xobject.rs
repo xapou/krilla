@@ -117,6 +117,11 @@ impl Cacheable for XObject {
                 .to_pdf_rect(),
         );
 
+        if let Some(struct_parent) = self.0.stream.struct_parent {
+            x_object.struct_parents(struct_parent);
+            sc.set_form_ref(struct_parent, root_ref);
+        }
+
         if use_transparency_group {
             let mut group = x_object.group();
             let transparency = group.transparency();

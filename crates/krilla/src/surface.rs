@@ -24,7 +24,7 @@ use crate::graphics::lattice::Lattice;
 use crate::graphics::mask::Mask;
 use crate::graphics::paint::{Fill, FillRule, Stroke};
 use crate::graphics::shading_function::ShadingFunction;
-use crate::interchange::tagging::{ContentTag, Identifier, PageTagIdentifier};
+use crate::interchange::tagging::{ContentTag, FormTagIdentifier, Identifier, PageTagIdentifier};
 use crate::num::NormalizedF32;
 use crate::paint::{InnerPaint, Paint};
 #[cfg(feature = "pdf")]
@@ -250,6 +250,23 @@ impl<'a> Surface<'a> {
                     }
 
                     Identifier::dummy()
+                }
+                // A form has content IDs of its own: those of the page are of
+                // the content stream of the page alone.
+                ContentTag::Span(_) | ContentTag::Other if !self.bd.sub_builders.is_empty() => {
+                    let page_index = id.page_index;
+                    let form = self.bd.get_mut();
+                    let struct_parent = *form
+                        .struct_parent
+                        .get_or_insert_with(|| self.sc.register_form_struct_parent(page_index));
+                    let mcid = self.sc.bump_form_mcid(struct_parent);
+                    form.start_marked_content_with_properties(self.sc, Some(mcid), tag);
+                    FormTagIdentifier {
+                        page_index,
+                        struct_parent,
+                        mcid,
+                    }
+                    .into()
                 }
                 ContentTag::Span(_) | ContentTag::Other => {
                     self.bd.get_mut().start_marked_content_with_properties(
