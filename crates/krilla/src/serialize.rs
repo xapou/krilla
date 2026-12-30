@@ -1018,6 +1018,7 @@ impl SerializeContext {
 
             chunk_container.non_stream.struct_tree_root = Some((struct_tree_root_ref, chunk));
         } else {
+            self.global_objects.struct_parents.take();
             self.register_validation_error(ValidationError::MissingTagging);
         }
 
