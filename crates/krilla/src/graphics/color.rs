@@ -295,7 +295,11 @@ pub mod rgb {
 
     /// An RGB color.
     #[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
-    pub struct Color(pub(crate) u8, pub(crate) u8, pub(crate) u8);
+    pub struct Color {
+        bytes: [u8; 3],
+        /// The components in ten-thousandths, written in place of the bytes.
+        ten_thousandths: Option<[u16; 3]>,
+    }
 
     impl Default for Color {
         fn default() -> Self {
@@ -306,12 +310,26 @@ pub mod rgb {
     impl Color {
         /// Create a new RGB color.
         pub fn new(red: u8, green: u8, blue: u8) -> Self {
-            Color(red, green, blue)
+            Color {
+                bytes: [red, green, blue],
+                ten_thousandths: None,
+            }
+        }
+
+        /// Create a new RGB color from its red, green and blue components in
+        /// ten-thousandths, for a color that is not on the grid of 8 bits.
+        /// Returns `None` if a component is over 10 000.
+        pub fn from_ten_thousandths(components: [u16; 3]) -> Option<Self> {
+            let is_in_range = components.iter().all(|component| *component <= 10_000);
+            is_in_range.then(|| Color {
+                bytes: components.map(|c| ((u32::from(c) * 255 + 5_000) / 10_000) as u8),
+                ten_thousandths: Some(components),
+            })
         }
 
         /// Create a new linear RGB color.
         pub fn new_linear(red: u8, green: u8, blue: u8) -> Self {
-            Color(red, green, blue)
+            Self::new(red, green, blue)
         }
 
         /// Create a black RGB color.
@@ -326,25 +344,24 @@ pub mod rgb {
 
         /// The `red` component of the color.
         pub fn red(&self) -> u8 {
-            self.0
+            self.bytes[0]
         }
 
         /// The `green` component of the color.
         pub fn green(&self) -> u8 {
-            self.1
+            self.bytes[1]
         }
 
         /// The `blue` component of the color.
         pub fn blue(&self) -> u8 {
-            self.2
+            self.bytes[2]
         }
 
         pub(crate) fn to_pdf_color(self) -> [f32; 3] {
-            [
-                self.0 as f32 / 255.0,
-                self.1 as f32 / 255.0,
-                self.2 as f32 / 255.0,
-            ]
+            match self.ten_thousandths {
+                Some(components) => components.map(|c| f32::from(c) / 10_000.0),
+                None => self.bytes.map(|c| f32::from(c) / 255.0),
+            }
         }
 
         pub(super) fn color_space(&self, no_device_cs: bool) -> RegularColorSpace {
@@ -548,5 +565,18 @@ pub(crate) enum SpecialColorSpace {
 impl From<SpecialColorSpace> for ColorSpace {
     fn from(value: SpecialColorSpace) -> Self {
         Self::Special(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rgb::Color;
+
+    #[test]
+    fn rgb_from_ten_thousandths() {
+        let color = Color::from_ten_thousandths([2254, 0, 10_000]).unwrap();
+        assert_eq!(color.to_pdf_color(), [0.2254, 0.0, 1.0]);
+        assert_eq!([color.red(), color.green(), color.blue()], [57, 0, 255]);
+        assert_eq!(Color::from_ten_thousandths([0, 10_001, 0]), None);
     }
 }
