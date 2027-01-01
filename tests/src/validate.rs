@@ -11,6 +11,7 @@ use krilla::num::NormalizedF32;
 use krilla::outline::Outline;
 use krilla::page::Page;
 use krilla::paint::{Fill, FillRule, LinearGradient, SpreadMethod};
+use krilla::surface::Surface;
 use krilla::tagging::{Artifact, ArtifactType, ContentTag, SpanTag, TagGroup, TagKind, TagTree};
 use krilla::tagging::{ListNumbering, TableHeaderScope, Tag};
 use krilla::text::{Font, TextDirection};
@@ -82,6 +83,42 @@ pub fn validate_pdf_a_q_nesting_28() {
         validation_errors(document.finish()),
         vec![ValidationError::TooHighQNestingLevel]
     );
+}
+
+/// Clips added to one clip path are in its graphics state, which one pop ends.
+#[test]
+pub fn validate_pdf_a_added_clip_paths_do_not_nest() {
+    let mut document = Document::new_with(settings_7());
+    let mut page = document.start_page();
+    let mut surface = page.surface();
+    let clip = |surface: &mut Surface, add: bool| {
+        let path = rect_to_path(0.0, 0.0, 100.0, 100.0);
+        match add {
+            true => surface.add_clip_path(&path, &FillRule::EvenOdd),
+            false => surface.push_clip_path(&path, &FillRule::NonZero),
+        }
+    };
+    for _ in 0..28 {
+        clip(&mut surface, false);
+    }
+    for _ in 0..100 {
+        clip(&mut surface, true);
+    }
+    for _ in 0..28 {
+        surface.pop();
+    }
+    surface.finish();
+    page.finish();
+    assert!(document.finish().is_ok());
+}
+
+#[test]
+#[should_panic(expected = "only be added to a pushed clip path")]
+fn a_clip_path_is_added_to_a_pushed_one_only() {
+    let mut document = Document::new();
+    let mut page = document.start_page();
+    let mut surface = page.surface();
+    surface.add_clip_path(&rect_to_path(0.0, 0.0, 1.0, 1.0), &FillRule::NonZero);
 }
 
 #[test]

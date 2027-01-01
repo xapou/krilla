@@ -374,6 +374,11 @@ impl ContentBuilder {
 
     pub(crate) fn push_clip_path(&mut self, path: &Path, clip_rule: &FillRule) {
         self.content_save_state();
+        self.add_clip_path(path, clip_rule);
+    }
+
+    /// Clip in the graphics state that is open.
+    pub(crate) fn add_clip_path(&mut self, path: &Path, clip_rule: &FillRule) {
         self.content_draw_path(
             path.clone()
                 .transform(self.cur_transform_with_root_transform().to_tsp())

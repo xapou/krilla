@@ -557,6 +557,23 @@ impl<'a> Surface<'a> {
         self.bd.get_mut().push_clip_path(&path.0, clip_rule);
     }
 
+    /// Cut what the last pushed clip path shows with another one, in the same graphics
+    /// state. The [`Surface::pop`] of that clip path ends both, and many clips stay
+    /// within the nesting depth of graphics states that PDF/A allows.
+    ///
+    /// # Panics
+    /// Panics if the last push is not a clip path.
+    pub fn add_clip_path(&mut self, path: &Path, clip_rule: &FillRule) {
+        assert!(
+            matches!(
+                self.push_instructions.last(),
+                Some(PushInstruction::ClipPath)
+            ),
+            "a clip path can only be added to a pushed clip path"
+        );
+        self.bd.get_mut().add_clip_path(&path.0, clip_rule);
+    }
+
     /// Push a new mask.
     pub fn push_mask(&mut self, mask: Mask) {
         self.push_instructions
